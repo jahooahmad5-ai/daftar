@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.25';
+const APP_VERSION = '7.27';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1836,6 +1836,7 @@ function itemForm(it, defGroup, after) {
       const o = { code, barcodes, aliases, aliasKeys, variants, vcodes, group: d.group || null, name: d.name.trim(), unit: d.unit.trim(), minQty: num(d.minQty), buyPrice: num(d.buyPrice), sellPrice: num(d.sellPrice), consumerPrice: num(d.consumerPrice), openQty: num(d.openQty), openCost: num(d.openCost) };
       fillPrices(o);
       if (priceBad(o.sellPrice, o.buyPrice)) { toast(priceBadMsg('', o.sellPrice, o.buyPrice), 1); return false; }
+      if (it && num(it.sellPrice) !== o.sellPrice) o.sellAt = Date.now(); // وقت تعديل سعر المبيع (لتنبيه «السعر ما تعدّل» عند الزباين)
       if (it) Object.assign(it, o); else db.items.push({ id: uid(), ...o });
       save(); toast('تم الحفظ');
       if (after) after(it); else route();
@@ -2266,7 +2267,7 @@ V.invoice = (id, q, view) => {
         for (const l of d.lines) {
           if (!num(l.price)) continue;
           const b = lfMap.get(l.item);
-          if (!b || k > b.k) lfMap.set(l.item, { k, p: num(l.price) * docRate(d) });
+          if (!b || k > b.k) lfMap.set(l.item, { k, p: num(l.price) * docRate(d), c: num(d.created) });
         }
       }
     }
@@ -2274,7 +2275,8 @@ V.invoice = (id, q, view) => {
     return b ? r2(b.p) : 0;
   };
   // آخر سعر للزبون بينفع بس إذا ضمن المسموح (±15٪ عن سعر البطاقة) — غير هيك (السعر غلي أو غلطة) منرجع لسعر البطاقة
-  const custPrice = it => { const lp = lastFor(val('party'), it.id); return lp && lp >= minSell(it) - 0.001 && (!num(it.sellPrice) || lp <= maxSell(it) + 0.001) ? lp : 0; };
+  // تعديل سعر المبيع بالبطاقة = سعر جديد لكل الزباين: آخر سعر للزبون بينحسب بس إذا كان بعد التعديل
+  const custPrice = it => { const lp = lastFor(val('party'), it.id); if (lp && num(it.sellAt) && (lfMap.get(it.id)?.c || 0) < num(it.sellAt)) return 0; return lp && lp >= minSell(it) - 0.001 && (!num(it.sellPrice) || lp <= maxSell(it) + 0.001) ? lp : 0; };
   const basePrice = it => (sideSale ? (custPrice(it) || num(it.sellPrice)) : (num(it.buyPrice) || r2(st[it.id]?.avg || 0)));
   // إضافة مادة: إذا كانت موجودة بالفاتورة تزيد الكمية
   // lastBase: كم كان عدد المادة قبل آخر إضافة — حتى «عدد 2» بعد تكرار الصنف تنضاف على القديم وما تمسحه
