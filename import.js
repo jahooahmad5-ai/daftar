@@ -93,6 +93,7 @@ const ItemImport = (() => {
       // باركودات مكررة عند مادة تانية تُتجاهل
       const free = bcs.filter(b => !db.items.some(i => i !== ex && itemCodes(i).includes(b)));
       if (ex) {
+        if (o.sellPrice !== undefined && num(ex.sellPrice) && num(ex.sellPrice) !== o.sellPrice) o.sellAt = Date.now();
         Object.assign(ex, o);
         if (free.length) ex.barcodes = [...new Set([...(ex.barcodes || []), ...free])];
         res.upd++;
