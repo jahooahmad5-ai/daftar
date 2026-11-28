@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.26';
+const APP_VERSION = '7.27';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -2232,7 +2232,6 @@ V.invoice = (id, q, view) => {
         <label class="tot"><span>الإجمالي</span><b data-tot>${fmt(num(l.qty) * num(l.price))}</b></label>
       </div>
       <small class="old-eq" data-old>${lineOld(l)}</small>
-      <div class="stale-warn" data-stale>${staleHtml(l)}</div>
       ${it.id ? `<small class="${low ? 'bad' : 'muted'}">المتوفر: ${fmt(s)} ${esc(it.unit || '')}${low ? (s <= 0 ? ' — نفدت المادة' : ' — قاربت المادة على النفاد') : ''}</small>` : ''}
     </div>`;
   };
@@ -2275,18 +2274,9 @@ V.invoice = (id, q, view) => {
     const b = lfMap.get(itemId);
     return b ? r2(b.p) : 0;
   };
-  // «السعر ما تعدّل»: سعر البطاقة انرفع بعد آخر بيعة لهالزبون، والسطر لسا على سعره القديم (الأقل)
-  const staleOf = l => {
-    if (inv.type !== 'sale') return null;
-    const it = itemById(l.item); if (!it || !num(it.sellAt) || !num(it.sellPrice)) return null;
-    const lp = lastFor(val('party'), it.id); if (!lp) return null;
-    const b = lfMap.get(it.id); if (!b || b.c >= num(it.sellAt)) return null;
-    const pb = toBase(l.price);
-    return lp < num(it.sellPrice) - 0.001 && pb < num(it.sellPrice) - 0.001 && pb <= lp + 0.001 ? { lp, sp: num(it.sellPrice) } : null;
-  };
-  const staleHtml = l => { const x = staleOf(l); return x ? `⚠️ سعر البطاقة تعدّل لـ <b>${fmt(x.sp)}</b> وهالزبون لسا على السعر القديم ${fmt(x.lp)} — لازم تعدّل <button type="button" class="mini" data-act="useCard" data-id="${inv.lines.indexOf(l)}">✔ خليه ${fmt(x.sp)}</button>` : ''; };
   // آخر سعر للزبون بينفع بس إذا ضمن المسموح (±15٪ عن سعر البطاقة) — غير هيك (السعر غلي أو غلطة) منرجع لسعر البطاقة
-  const custPrice = it => { const lp = lastFor(val('party'), it.id); return lp && lp >= minSell(it) - 0.001 && (!num(it.sellPrice) || lp <= maxSell(it) + 0.001) ? lp : 0; };
+  // تعديل سعر المبيع بالبطاقة = سعر جديد لكل الزباين: آخر سعر للزبون بينحسب بس إذا كان بعد التعديل
+  const custPrice = it => { const lp = lastFor(val('party'), it.id); if (lp && num(it.sellAt) && (lfMap.get(it.id)?.c || 0) < num(it.sellAt)) return 0; return lp && lp >= minSell(it) - 0.001 && (!num(it.sellPrice) || lp <= maxSell(it) + 0.001) ? lp : 0; };
   const basePrice = it => (sideSale ? (custPrice(it) || num(it.sellPrice)) : (num(it.buyPrice) || r2(st[it.id]?.avg || 0)));
   // إضافة مادة: إذا كانت موجودة بالفاتورة تزيد الكمية
   // lastBase: كم كان عدد المادة قبل آخر إضافة — حتى «عدد 2» بعد تكرار الصنف تنضاف على القديم وما تمسحه
@@ -2628,7 +2618,7 @@ V.invoice = (id, q, view) => {
     if (card && e.target.dataset.f) {
       lineActAt = Date.now();
       const l = inv.lines[card.dataset.i]; l[e.target.dataset.f] = e.target.value;
-      $('[data-tot]', card).textContent = fmt(num(l.qty) * num(l.price)); $('[data-old]', card).textContent = lineOld(l); { const sw = $('[data-stale]', card); if (sw) sw.innerHTML = staleHtml(l); } totals();
+      $('[data-tot]', card).textContent = fmt(num(l.qty) * num(l.price)); $('[data-old]', card).textContent = lineOld(l); totals();
     } else if (e.target.name === 'payment') { payNow = num(e.target.value); totals(); }
     else if (['discount', 'addition', 'rate'].includes(e.target.name)) totals();
     else if (e.target.name === 'party') totals();
@@ -2728,18 +2718,6 @@ V.invoice = (id, q, view) => {
         if (card) { card.scrollIntoView({ block: 'center' }); card.classList.add('ln-bad'); setTimeout(() => card.classList.remove('ln-bad'), 4000); }
         return toast(priceBadMsg(it.name, t.sellPrice, t.buyPrice) + ' — كبّس ✏️ جنب المادة', 1);
       }
-      // سعر البطاقة تعدّل والزبون لسا على السعر القديم: تنبيه قبل الحفظ (بالفاتورة الجديدة)
-      if (!orig) {
-        const st0 = inv.lines.map((l, i) => [l, i]).filter(([l]) => num(l.qty) > 0 && staleOf(l));
-        if (st0.length) {
-          const names = st0.map(([l]) => { const x = staleOf(l); return `• ${itemById(l.item).name}: ${fmt(x.lp)} ← البطاقة ${fmt(x.sp)}`; }).join('\n');
-          if (!confirm(`⚠️ ${st0.length} مادة سعرها ما تعدّل لهالزبون (سعر البطاقة صار أعلى):\n${names}\n\nموافق = احفظ بالسعر القديم\nإلغاء = ارجع عدّل`)) {
-            const card = $(`.ln-card[data-i="${st0[0][1]}"]`, view);
-            if (card) { card.scrollIntoView({ block: 'center' }); card.classList.add('ln-bad'); setTimeout(() => card.classList.remove('ln-bad'), 4000); }
-            return;
-          }
-        }
-      }
       lines.forEach(l => { const it = db.items.find(x => x.id === l.item); if (it) fillPrices(it, toBase(l.price)); });
     }
     const out = { ...inv, date: val('date'), pay, party, cashAcc: pay === 'cash' ? cashAcc : '', cur: inv.cur, rate: inv.cur === 'fx' ? rate() : '', discount: num(val('discount')), addition: num(val('addition')), addNote: val('addNote').trim(), note: val('note'), lines };
@@ -2784,7 +2762,7 @@ V.invoice = (id, q, view) => {
     l.qty = nq;
     const card = $(`.ln-card[data-i="${i}"]`, view);
     anchorCard(card);
-    $('[data-f=qty]', card).value = nq; $('[data-tot]', card).textContent = fmt(nq * num(l.price)); $('[data-old]', card).textContent = lineOld(l); { const sw = $('[data-stale]', card); if (sw) sw.innerHTML = staleHtml(l); } totals();
+    $('[data-f=qty]', card).value = nq; $('[data-tot]', card).textContent = fmt(nq * num(l.price)); $('[data-old]', card).textContent = lineOld(l); totals();
   };
   onAct(view, {
     cam: () => scanBarcode(addByCode),
@@ -2816,10 +2794,6 @@ V.invoice = (id, q, view) => {
     },
     inc: i => step(i, 1),
     dec: i => step(i, -1),
-    useCard: i => {
-      const l = inv.lines[+i], x = l && staleOf(l); if (!x) return;
-      l.price = toDoc(x.sp); draw(+i); toast('✔ صار السعر ' + fmt(x.sp));
-    },
     rmLine: i => {
       const l = inv.lines[+i]; if (!l) return;
       const nm = db.items.find(x => x.id === l.item)?.name || 'هالمادة';
