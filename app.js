@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.31';
+const APP_VERSION = '7.32';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -677,7 +677,23 @@ document.addEventListener('click', e => {
 });
 // رجعنا للرئيسية بزر الرجوع ← ما عاد في شي تحتها
 window.addEventListener('popstate', () => { if (isHomeHash(location.hash)) homeBelow = false; });
+// فواتير وسندات المندوب على زبون ضافه هو (ما وصل للمدير): بتصير على «زبون عام» — بلا ما يتغيّر ولا مبلغ
+function fixOrphans() {
+  if (isSeller() || !db.accounts.some(a => a.id === 'customers')) return 0;
+  // وقت التنزيل من السحابة الحسابات ممكن تكون لسا ما وصلت كلها — منستنى يخلص
+  if (window.Cloud) { const ci = Cloud.info(); if (ci.busy || (ci.linked && !ci.lastSync)) return 0; }
+  const ids = new Set(db.accounts.map(a => a.id)), lost = id => id && !ids.has(id);
+  const inv = db.invoices.filter(i => i.rep && ['sale', 'saleReturn'].includes(i.type) && lost(i.party));
+  const vs = db.vouchers.filter(v => v.rep && lost(v.acc));
+  if (!inv.length && !vs.length) return 0;
+  const wk = ensureWalkin(); if (!wk) return 0;
+  inv.forEach(i => { i.party = wk.id; });
+  vs.forEach(v => { v.acc = wk.id; });
+  save();
+  return inv.length + vs.length;
+}
 function route() {
+  { const n = fixOrphans(); if (n) setTimeout(() => toast(`👤 ${n} فاتورة/سند من المندوب كانوا على زبون جديد ما وصلك — صاروا على «${WALKIN_NAME}»`), 600); }
   if (leaveGuard && location.hash !== curHash && leaveGuard.dirty()) {
     const target = location.hash; history.pushState(null, '', curHash); leaveGuard.ask(target); return;
   }
