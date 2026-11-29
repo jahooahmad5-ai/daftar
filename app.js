@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.28';
+const APP_VERSION = '7.30';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -440,11 +440,18 @@ function waInvoiceText(inv) {
   const lines = inv.lines.map(l => { const it = db.items.find(x => x.id === l.item) || {}; return `• ${lineName(l, it)}: ${fmt(l.qty)} × ${fmt(l.price)} = ${fmt(num(l.qty) * num(l.price))}`; }).join('\n');
   const a = acc(inv.party);
   let s = `${waHead()}\n${INV_TYPES[inv.type]} رقم ${inv.no}${repTag(inv)}\nالتاريخ: ${inv.date}\n${a ? 'السيد: ' + a.name + '\n' : ''}————————\n${lines}\n————————\n`;
-  if (t.disc || t.add) s += `الإجمالي: ${fmt(t.gross)}\n${t.disc ? `الحسم: ${fmt(t.disc)}\n` : ''}${t.add ? `إضافة: ${fmt(t.add)}${inv.addNote ? ' (' + inv.addNote + ')' : ''}\n` : ''}`;
+  if (t.disc || t.add) s += `الإجمالي: ${fmt(t.gross)}\n${t.disc ? `الحسم: ${fmt(t.disc)}${oldOn() ? ` (بالقديم ${oldAmt(t.disc * docRate(inv))})` : ''}\n` : ''}${t.add ? `إضافة: ${fmt(t.add)}${oldOn() ? ` (بالقديم ${oldAmt(t.add * docRate(inv))})` : ''}${inv.addNote ? ' (' + inv.addNote + ')' : ''}\n` : ''}`;
   s += `*الصافي: ${fmt(t.net)} ${sym}*\n`;
   if (inv.cur === 'fx') s += `(المعادل: ${fmt(t.net * num(inv.rate))} ${cur()})\n`;
   else if (oldOn()) s += `(بالقديم: ${oldAmt(t.net)})\n`;
   s += `الدفع: ${inv.pay === 'cash' ? 'نقدي' : 'آجل'}\n`;
+  // موبايل المندوب: ما منطلّع حساب الزبون — بس قديش باقي من هالفاتورة (عليه أو إله)
+  if (a && isSeller() && inv.type === 'sale' && inv.pay === 'credit') {
+    const netB = r2(t.net * docRate(inv)), paidB = r2(paidBase(inv)), rest = r2(netB - paidB);
+    const o = x => (oldOn() ? ` (بالقديم ${oldAmt(x)})` : '');
+    s += `————————\nالدفعة: ${fmt(paidB)}${o(paidB)}\n` + (Math.abs(rest) < 0.01 ? '*الفاتورة مدفوعة كاملة*\n'
+      : `*${rest > 0 ? 'الباقي عليكم من هالفاتورة' : 'الباقي لكم (زيادة دفعة)'}: ${fmt(Math.abs(rest))} ${cur()}*${o(Math.abs(rest))}\n`);
+  }
   if (a && !isSeller()) {
     const B = window.Receipt ? Receipt.balances(inv) : null;
     if (B) {
@@ -1987,7 +1994,7 @@ function invoiceHtml(inv) {
   return `<h3 class="ptitle">${INV_TYPES[inv.type]} رقم ${esc(inv.no)}${repTagH(inv)}</h3>
     <div class="pmeta"><span>التاريخ: ${esc(inv.date)}</span><span>${sideSale ? 'العميل' : 'المورد'}: ${esc(accName(inv.party) || 'نقدي')}</span><span>الدفع: ${inv.pay === 'cash' ? 'نقدي' : 'آجل'}</span><span>العملة: ${esc(docCurName(inv))}${inv.cur === 'fx' ? ` — سعر الصرف: ${fmt(inv.rate)}` : ''}</span></div>
     <table><thead><tr><th>#</th><th>المادة</th><th>الوحدة</th><th>الكمية</th><th>السعر</th>${hasCp ? '<th>سعر المستهلك</th>' : ''}<th>الإجمالي</th></tr></thead><tbody>${rows}</tbody>
-    <tfoot><tr><td colspan="${cs}">الإجمالي</td><td>${fmt(t.gross)}</td></tr>${t.disc ? `<tr><td colspan="${cs}">الحسم</td><td>${fmt(t.disc)}</td></tr>` : ''}${t.add ? `<tr><td colspan="${cs}">إضافة${inv.addNote ? ' — ' + esc(inv.addNote) : ''}</td><td>${fmt(t.add)}</td></tr>` : ''}<tr><td colspan="${cs}">الصافي (${esc(sym)})</td><td>${fmt(t.net)}</td></tr>
+    <tfoot><tr><td colspan="${cs}">الإجمالي</td><td>${fmt(t.gross)}</td></tr>${t.disc ? `<tr><td colspan="${cs}">الحسم</td><td>${fmt(t.disc)}${oldOn() ? `<br><small>بالقديم ${oldAmt(t.disc * docRate(inv))}</small>` : ''}</td></tr>` : ''}${t.add ? `<tr><td colspan="${cs}">إضافة${inv.addNote ? ' — ' + esc(inv.addNote) : ''}</td><td>${fmt(t.add)}</td></tr>` : ''}<tr><td colspan="${cs}">الصافي (${esc(sym)})</td><td>${fmt(t.net)}</td></tr>
     ${inv.cur === 'fx' ? `<tr><td colspan="${cs}">المعادل بـ ${esc(db.settings.currencyName)}</td><td>${fmt(t.net * num(inv.rate))}</td></tr>` : ''}
     ${oldOn() ? `<tr><td colspan="${cs}">الصافي بالعملة القديمة</td><td>${oldAmt(t.net * docRate(inv))}</td></tr>` : ''}</tfoot></table>
     <div class="words">${esc(moneyWords(t.net, inv))}</div>
@@ -2083,7 +2090,7 @@ V.invoice = (id, q, view) => {
   // فاتورة المبيع: «نقدي/آجل» و«الدفعة» فوق، جنب «مراجعة» (مش جوّا «تعديل»)
   const payTop = inv.type === 'sale';
   const payFld = field({ k: 'pay', l: 'طريقة الدفع', t: 'select', opts: [['cash', 'نقدي'], ['credit', 'آجل (على الحساب)']] }, inv.pay);
-  const payRowH = '<div id="payRow"><span>💵 دفعة</span><input name="payment" type="number" step="any" inputmode="decimal" placeholder="0" value=""><small id="payOld" class="old-eq"></small></div>';
+  const payRowH = '<div id="payRow"><span>💵 دفعة</span><input name="payment" type="number" step="any" inputmode="decimal" placeholder="0" value=""><small id="payOld" class="old-eq"></small><small id="payRest" class="pay-rest"></small></div>';
   view.innerHTML = head(INV_TYPES[inv.type] + (orig ? ` رقم ${esc(orig.no)}${repTagH(orig)}` : ' جديدة' + (isSeller() ? ` — مندوب: ${esc(myRep())}` : '')),
     `${orig ? `<button class="btn wa" data-act="wa">واتساب</button><button class="btn" data-act="receipt">🧾 إيصال</button><button class="btn" data-act="print">🖨 طباعة</button><button class="btn red" data-act="del">حذف</button><a class="btn" href="#/invoices">رجوع</a>` : ''}`) + `
   ${orig && q.saved ? `<div class="saved-ok">✅ الفاتورة رقم ${esc(orig.no)} محفوظة — ${orig.lines.length} مادة، ${fmt(orig.lines.reduce((s, l) => s + num(l.qty), 0))} قطعة</div>` : ''}
@@ -2124,6 +2131,7 @@ V.invoice = (id, q, view) => {
       <div class="tot-box">
         <div><span>الإجمالي</span><b id="tGross" class="n">0</b></div>
         <div><span>➖ حسم</span><input name="discount" type="number" step="any" inputmode="decimal" placeholder="0" value="${esc(inv.discount || '')}"></div>
+        <small id="discOld" class="old-eq"></small>
         <div><span>➕ إضافة</span><input name="addition" type="number" step="any" inputmode="decimal" placeholder="0" value="${esc(inv.addition || '')}"></div>
         <input name="addNote" placeholder="سبب الإضافة/الحسم (أجور نقل…) — اختياري" value="${esc(inv.addNote || '')}" style="width:100%;font-size:13px">
         <div class="net"><span>الصافي</span><b id="tNet" class="n">0</b></div>
@@ -2166,7 +2174,9 @@ V.invoice = (id, q, view) => {
     $('#tOld', view).textContent = oldOn() && nb ? `الصافي بالعملة القديمة: ${oldAmt(nb)} ${cur()}` : '';
     $('#barOld', view).textContent = oldTxt(nb);
     const pv = num(val('payment')), tr = $('#tRest', view);
+    { const dO = $('#discOld', view), dv = num(val('discount')); if (dO) dO.textContent = oldOn() && dv ? `الحسم بالقديم: ${oldAmt(toBase(dv))}` : ''; }
     { const po = $('#payOld', view); if (po) po.textContent = oldOn() && pv ? `بالقديم: ${oldAmt(toBase(pv))}` : ''; }
+    { const pr = $('#payRest', view), rs = r2(n - pv); if (pr) { pr.textContent = !pv || !n || Math.abs(rs) < 0.01 ? (pv && n ? '✔ مدفوعة كاملة' : '') : rs > 0 ? `باقي عليه ${fmt(rs)}` : `إله زيادة ${fmt(-rs)}`; pr.classList.toggle('plus', rs < 0); } }
     if (tr) tr.textContent = pv ? `الباقي على الحساب: ${fmt(n - pv)} ${sym}${oldOn() ? ` — الدفعة بالقديم: ${oldAmt(toBase(pv))}` : ''}` : '';
     // رصيد الزبون الحالي وبعد الفاتورة (بالجديد والقديم)
     const tb = $('#tBal', view), pa = acc(val('party')), lw = $('#limWarn', view);
@@ -2208,7 +2218,7 @@ V.invoice = (id, q, view) => {
     const tc = $('#topCnt'); if (tc) { tc.hidden = false; tc.textContent = fmt(cnt) + ' قطعة'; }
     $('#barNet', view).textContent = fmt(n) + ' ' + sym;
     $('#barInfo', view).textContent = `${fmt(cnt)} قطعة${val('pay') === 'credit' ? ' — آجل' : ' — نقدي'}`;
-    { const ms = $('#moreSum', view), bs = $('#barMoreSum', view); if (ms || bs) { const t = [accName(val('party')) || 'بلا زبون', val('pay') === 'credit' ? 'آجل' : 'نقدي', val('date'), num(val('discount')) ? 'حسم ' + fmt(num(val('discount'))) : '', num(val('payment')) ? 'دفعة ' + fmt(num(val('payment'))) : ''].filter(Boolean).join(' · '); if (ms) ms.textContent = t; if (bs) bs.textContent = t; } }
+    { const ms = $('#moreSum', view), bs = $('#barMoreSum', view); if (ms || bs) { const t = [accName(val('party')) || 'بلا زبون', val('pay') === 'credit' ? 'آجل' : 'نقدي', val('date'), num(val('discount')) ? 'حسم ' + fmt(num(val('discount'))) + (oldOn() ? ` (${oldAmt(toBase(num(val('discount'))))} قديم)` : '') : '', num(val('payment')) ? 'دفعة ' + fmt(num(val('payment'))) : ''].filter(Boolean).join(' · '); if (ms) ms.textContent = t; if (bs) bs.textContent = t; } }
   };
   const toBase = x => (inv.cur === 'fx' ? num(x) * rate() : num(x));
   const lineOld = l => (oldOn() && num(l.price) ? `بالقديم: الإفرادي ${oldAmt(toBase(l.price))} — الإجمالي ${oldAmt(toBase(num(l.qty) * num(l.price)))}${num(l.cp) ? ` — المستهلك ${oldAmt(toBase(l.cp))}` : ''}` : '');

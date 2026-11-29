@@ -602,3 +602,6 @@ body.sheet-open .inv-bar .bar-edit{display:none}
 .it-name{cursor:pointer;font-weight:600}
 .it-ed{padding:2px 6px;font-size:13px;vertical-align:middle}
 @media (min-width:881px){.it-ed{display:none}}
+.pay-rest{display:block;text-align:center;font-size:13px;font-weight:700;color:#b42318}
+.pay-rest.plus{color:#0f7a4f}
+.tot-box #payRest{display:none}
