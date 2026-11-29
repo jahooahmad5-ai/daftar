@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.27';
+const APP_VERSION = '7.28';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1898,7 +1898,7 @@ V.items = (id, q, view) => {
     const s = st[i.id] || { qty: num(i.openQty), avg: num(i.openCost) }, v = s.qty * s.avg; tv += v;
     const low = num(i.minQty) > 0 && s.qty <= num(i.minQty);
     const bcs = i.barcodes || [], gp = i.group && grp(i.group) ? grpPath(i.group) : '';
-    return `<tr data-name="${esc(normAr(itemCodes(i).join(' ') + ' ' + i.name + ' ' + gp))}"><td class="n"><label class="sel-ck"><input type="checkbox" data-sel="${i.id}"><span>${esc(i.code)}</span></label></td><td>${esc(i.name)}${gp ? `<br><small class="muted">📂 ${esc(gp)}</small>` : ''}${bcs.length ? `<br><small class="muted">▮▯▮ ${bcs.length === 1 ? esc(bcs[0]) : bcs.length + ' باركود'}</small>` : ''}</td><td>${esc(i.unit || '')}</td>
+    return `<tr data-name="${esc(normAr(itemCodes(i).join(' ') + ' ' + i.name + ' ' + gp))}"><td class="n"><label class="sel-ck"><input type="checkbox" data-sel="${i.id}"><span>${esc(i.code)}</span></label></td><td><span class="it-name" data-act="edit" data-id="${i.id}">${esc(i.name)} <button type="button" class="mini it-ed" data-act="edit" data-id="${i.id}" aria-label="تعديل">✏️</button></span>${gp ? `<br><small class="muted">📂 ${esc(gp)}</small>` : ''}${bcs.length ? `<br><small class="muted">▮▯▮ ${bcs.length === 1 ? esc(bcs[0]) : bcs.length + ' باركود'}</small>` : ''}</td><td>${esc(i.unit || '')}</td>
       <td class="n">${low ? `<span class="badge low">${fmt(s.qty)}</span>` : fmt(s.qty)}</td><td class="n">${fmt(s.avg)}</td><td class="n">${fmt(v)}</td><td class="n">${fmt(i.sellPrice)}${oldOn() && i.sellPrice ? `<br><small class="muted">${oldAmt(i.sellPrice)} قديم</small>` : ''}</td><td class="n">${i.consumerPrice ? fmt(i.consumerPrice) + (oldOn() ? `<br><small class="muted">${oldAmt(i.consumerPrice)} قديم</small>` : '') : ''}</td>
       <td class="ac"><a class="mini" href="#/report/itemcard?item=${i.id}">الحركة</a><button class="mini" data-act="edit" data-id="${i.id}">تعديل</button>${showHid ? `<button class="mini" data-act="unhide" data-id="${i.id}">↩️ رجّعها</button>` : ''}<button class="mini red" data-act="del" data-id="${i.id}">حذف</button></td></tr>`;
   }).join('');
@@ -2467,6 +2467,13 @@ V.invoice = (id, q, view) => {
     ta.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ta.value = ta.value.replace(/\s*$/, '') + '\n'; } });
     const qs = $('#qnScan', f);
     if (qs) qs.onclick = () => scanBarcode(c => { const cur = parseCodes(ta.value); if (!cur.includes(c)) ta.value = [...cur, c].join('\n'); toast('تمت إضافة الباركود ' + c); });
+    // تحت كل سعر: نفس السعر بالعملة القديمة — بيتحدّث وإنت عم تكتب (متل بطاقة المادة)
+    if (oldOn()) ['price', 'other', 'consumerPrice'].forEach(k => {
+      const inp = $(`#dlg [name=${k}]`); if (!inp) return;
+      const h = document.createElement('div'); h.className = 'amt-old'; inp.closest('.fld').appendChild(h);
+      const upd = () => { const v = num(inp.value); h.textContent = v ? `بالعملة القديمة: ${oldAmt(toBase(v))}` : ''; };
+      inp.addEventListener('input', upd); upd();
+    });
     setTimeout(() => { const pi = $(name ? '#dlg [name=price]' : '#dlg [name=name]'); if (pi) pi.focus(); }, 80);
   };
   // بحث ذكي: «بسكوت الالف 12 قطعه عدد 3» ← يفهم الأرقام والتعبئة والتسميات المحفوظة

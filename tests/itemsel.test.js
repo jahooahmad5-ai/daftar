@@ -40,4 +40,23 @@ module.exports = [
       assert.deepStrictEqual(p.errors, []);
     },
   },
+  {
+    name: 'زر ✏️ جنب اسم المادة بيفتح التعديل، ومادة جديدة من الفاتورة بتبيّن السعر بالعملة القديمة',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER });
+      await p.evaluate(() => { db.items.push({ id: 'a', code: '1', name: 'سكر', sellPrice: 600, buyPrice: 560 }); db.settings.showOld = '1'; save(); });
+      await p.go('#/items');
+      await p.click('.it-ed[data-id=a]'); await p.waitForTimeout(200);
+      assert.strictEqual(await p.evaluate(() => document.querySelector('#dlg [name=name]').value), 'سكر');
+      await p.evaluate(() => document.getElementById('dlg').close());
+      await p.go('#/invoice/new?type=sale');
+      await p.click('#dlg >> text=زبون عام'); await p.waitForTimeout(300);
+      await p.fill('#scanIn', 'بسكوت جديد'); await p.waitForTimeout(300);
+      await p.click('[data-new]'); await p.waitForTimeout(200);
+      await p.fill('#dlg [name=price]', '50'); await p.fill('#dlg [name=consumerPrice]', '60');
+      const t = await p.evaluate(() => [...document.querySelectorAll('#dlg .amt-old')].map(e => e.textContent));
+      assert.deepStrictEqual(t, ['بالعملة القديمة: 5,000', '', 'بالعملة القديمة: 6,000']);
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
 ];

@@ -598,3 +598,7 @@ body.sheet-open .inv-bar .bar-edit{display:none}
 .sel-bar{position:sticky;bottom:10px;z-index:25;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--pri-2);color:#fff;border-radius:14px;padding:10px 12px;margin-top:10px;box-shadow:0 -4px 20px rgba(0,0,0,.15)}
 .sel-bar b{flex:1}
 .sel-bar[hidden]{display:none}
+/* المواد: زر التعديل جنب الاسم (عالموبايل عمود الأزرار بيكون برّا الشاشة) */
+.it-name{cursor:pointer;font-weight:600}
+.it-ed{padding:2px 6px;font-size:13px;vertical-align:middle}
+@media (min-width:881px){.it-ed{display:none}}
