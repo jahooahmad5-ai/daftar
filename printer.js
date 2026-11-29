@@ -102,6 +102,8 @@ const Receipt = (() => {
     const row = (label, v, o = {}) => ops.push({ k: 'tri', l: label, m: oldOn() ? fmt(v) : `${fmt(v)} ${cs}`, r: oldOn() ? oldAmt(v) : '', ...o });
     if (t.disc || t.add) {
       txt(`الإجمالي ${fmt(t.gross)}${t.disc ? ` — حسم ${fmt(t.disc)}` : ''}${t.add ? ` — إضافة ${fmt(t.add)}` : ''}${inv.addNote ? ` (${inv.addNote})` : ''}`, { size: 20 });
+      // الحسم والإضافة بالعملة القديمة
+      if (oldOn() && (t.disc || t.add)) txt(`بالقديم:${t.disc ? ` حسم ${oldAmt(t.disc * k)}` : ''}${t.disc && t.add ? ' —' : ''}${t.add ? ` إضافة ${oldAmt(t.add * k)}` : ''}`, { size: 20 });
     }
     if (oldOn()) ops.push({ k: 'tri', l: '', m: `جديد ${cs}`, r: `قديم ${cs}`, size: 20, head: 1 });
     row('مجموع الفاتورة', netB, { size: 24, bold: 1 });

@@ -55,4 +55,21 @@ module.exports = [
       assert.deepStrictEqual(p.errors, []);
     },
   },
+  {
+    name: 'الحسم بالعملة القديمة: بشاشة الفاتورة، وبالواتساب، وبالإيصال',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER });
+      await setup(p);
+      await p.evaluate(() => { db.settings.showOld = '1'; db.invoices.find(i => i.id === 'a').discount = 200; save(); });
+      assert.match(await p.evaluate(() => waInvoiceText(db.invoices.find(i => i.id === 'a'))), /الحسم: 200 \(بالقديم 20,000\)/);
+      assert.match(await receiptText(p, 'a'), /بالقديم: حسم 20,000/);
+      await p.go('#/invoice/new?type=sale');
+      await p.click('#dlg >> text=أحمد'); await p.waitForTimeout(300);
+      await p.fill('#scanIn', 'سكر'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+      await p.click('[data-act=more]'); await p.fill('[name=discount]', '150'); await p.waitForTimeout(200);
+      assert.strictEqual(await p.textContent('#discOld'), 'الحسم بالقديم: 15,000');
+      assert.match(await p.textContent('#moreSum'), /حسم 150 \(15,000 قديم\)/);
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
 ];
