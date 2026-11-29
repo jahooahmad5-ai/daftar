@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.28';
+const APP_VERSION = '7.29';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -445,6 +445,13 @@ function waInvoiceText(inv) {
   if (inv.cur === 'fx') s += `(المعادل: ${fmt(t.net * num(inv.rate))} ${cur()})\n`;
   else if (oldOn()) s += `(بالقديم: ${oldAmt(t.net)})\n`;
   s += `الدفع: ${inv.pay === 'cash' ? 'نقدي' : 'آجل'}\n`;
+  // موبايل المندوب: ما منطلّع حساب الزبون — بس قديش باقي من هالفاتورة (عليه أو إله)
+  if (a && isSeller() && inv.type === 'sale' && inv.pay === 'credit') {
+    const netB = r2(t.net * docRate(inv)), paidB = r2(paidBase(inv)), rest = r2(netB - paidB);
+    const o = x => (oldOn() ? ` (بالقديم ${oldAmt(x)})` : '');
+    s += `————————\nالدفعة: ${fmt(paidB)}${o(paidB)}\n` + (Math.abs(rest) < 0.01 ? '*الفاتورة مدفوعة كاملة*\n'
+      : `*${rest > 0 ? 'الباقي عليكم من هالفاتورة' : 'الباقي لكم (زيادة دفعة)'}: ${fmt(Math.abs(rest))} ${cur()}*${o(Math.abs(rest))}\n`);
+  }
   if (a && !isSeller()) {
     const B = window.Receipt ? Receipt.balances(inv) : null;
     if (B) {
@@ -2083,7 +2090,7 @@ V.invoice = (id, q, view) => {
   // فاتورة المبيع: «نقدي/آجل» و«الدفعة» فوق، جنب «مراجعة» (مش جوّا «تعديل»)
   const payTop = inv.type === 'sale';
   const payFld = field({ k: 'pay', l: 'طريقة الدفع', t: 'select', opts: [['cash', 'نقدي'], ['credit', 'آجل (على الحساب)']] }, inv.pay);
-  const payRowH = '<div id="payRow"><span>💵 دفعة</span><input name="payment" type="number" step="any" inputmode="decimal" placeholder="0" value=""><small id="payOld" class="old-eq"></small></div>';
+  const payRowH = '<div id="payRow"><span>💵 دفعة</span><input name="payment" type="number" step="any" inputmode="decimal" placeholder="0" value=""><small id="payOld" class="old-eq"></small><small id="payRest" class="pay-rest"></small></div>';
   view.innerHTML = head(INV_TYPES[inv.type] + (orig ? ` رقم ${esc(orig.no)}${repTagH(orig)}` : ' جديدة' + (isSeller() ? ` — مندوب: ${esc(myRep())}` : '')),
     `${orig ? `<button class="btn wa" data-act="wa">واتساب</button><button class="btn" data-act="receipt">🧾 إيصال</button><button class="btn" data-act="print">🖨 طباعة</button><button class="btn red" data-act="del">حذف</button><a class="btn" href="#/invoices">رجوع</a>` : ''}`) + `
   ${orig && q.saved ? `<div class="saved-ok">✅ الفاتورة رقم ${esc(orig.no)} محفوظة — ${orig.lines.length} مادة، ${fmt(orig.lines.reduce((s, l) => s + num(l.qty), 0))} قطعة</div>` : ''}
@@ -2167,6 +2174,7 @@ V.invoice = (id, q, view) => {
     $('#barOld', view).textContent = oldTxt(nb);
     const pv = num(val('payment')), tr = $('#tRest', view);
     { const po = $('#payOld', view); if (po) po.textContent = oldOn() && pv ? `بالقديم: ${oldAmt(toBase(pv))}` : ''; }
+    { const pr = $('#payRest', view), rs = r2(n - pv); if (pr) { pr.textContent = !pv || !n || Math.abs(rs) < 0.01 ? (pv && n ? '✔ مدفوعة كاملة' : '') : rs > 0 ? `باقي عليه ${fmt(rs)}` : `إله زيادة ${fmt(-rs)}`; pr.classList.toggle('plus', rs < 0); } }
     if (tr) tr.textContent = pv ? `الباقي على الحساب: ${fmt(n - pv)} ${sym}${oldOn() ? ` — الدفعة بالقديم: ${oldAmt(toBase(pv))}` : ''}` : '';
     // رصيد الزبون الحالي وبعد الفاتورة (بالجديد والقديم)
     const tb = $('#tBal', view), pa = acc(val('party')), lw = $('#limWarn', view);

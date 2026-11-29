@@ -115,6 +115,12 @@ const Receipt = (() => {
       row('رصيد الحساب الحالي', B.after, { size: 26, bold: 1, box: 1 });
     } else {
       row('الدفعة', paidB, { size: 23 });
+      // بلا حساب الزبون (موبايل المندوب): قديش باقي من هالفاتورة بس — عليه أو إله
+      const rest = r2(netB - paidB);
+      if (inv.type === 'sale' && a && Math.abs(rest) >= 0.01) {
+        ops.push({ k: 'hr' });
+        row(rest > 0 ? 'الباقي عليه من هالفاتورة' : 'الباقي إله (زيادة دفعة)', Math.abs(rest), { size: 26, bold: 1, box: 1 });
+      }
     }
     line();
     if (s.phone) txt(`عند وجود أي استفسار يرجى التواصل مع هذا الرقم: ${s.phone}`, { size: 20, align: 'c' });
