@@ -72,4 +72,62 @@ module.exports = [
       assert.deepStrictEqual(p.errors, []);
     },
   },
+  {
+    name: 'المندوب ما بيقدر يضيف زبون جديد (لا من الفاتورة ولا من نافذة اختيار العميل)، والمدير بيقدر',
+    fn: async base => {
+      const p = await page(base, { cloud: REP, ls: { daftar_rep_name: 'محمد' } });
+      await setup(p);
+      await p.go('#/invoice/new?type=sale'); await p.waitForTimeout(300);
+      const n0 = await p.evaluate(() => db.accounts.length);
+      assert.strictEqual(await p.evaluate(() => !!document.querySelector('#ppNew')), false);
+      await p.fill('#ppQ', 'زبون مو موجود'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+      assert.strictEqual(await p.evaluate(() => !!document.querySelector('[data-act=newParty]')), false);
+      assert.strictEqual(await p.evaluate(() => db.accounts.length), n0);
+      assert.match(await p.textContent('#toast'), /إضافة زبون جديد مسكّرة/);
+      const o = await page(base, { cloud: OWNER });
+      await setup(o);
+      await o.go('#/invoice/new?type=sale'); await o.waitForTimeout(300);
+      assert.strictEqual(await o.evaluate(() => !!document.querySelector('#ppNew')), true);
+      assert.deepStrictEqual(p.errors, []); assert.deepStrictEqual(o.errors, []);
+    },
+  },
+  {
+    name: 'موبايل المدير: فواتير وسندات المندوب على زبون ما وصله بتصير على «زبون عام» (والمبالغ متل ما هي)',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER });
+      await setup(p);
+      await p.evaluate(async () => {
+        await Cloud.sync(true);
+        db.invoices.push({ id: 'x1', type: 'sale', no: '9', date: today(), pay: 'credit', cashAcc: '', party: 'ghost', cur: 'base', rate: '', rep: 'محمد', lines: [{ item: 'it1', qty: 2, price: 1000 }], discount: 0, created: 5 });
+        db.vouchers.push({ id: 'y1', type: 'receipt', no: '9', date: today(), acc: 'ghost', cashAcc: 'repbox_1', amount: 500, inv: 'x1', rep: 'محمد', cur: 'base', rate: '', created: 6 });
+        save();
+      });
+      await p.go('#/invoices'); await p.waitForTimeout(300);
+      const r = await p.evaluate(() => [db.invoices.find(i => i.id === 'x1').party, db.vouchers.find(v => v.id === 'y1').acc, db.invoices.find(i => i.id === 'a').party, isWalkin(db.invoices.find(i => i.id === 'x1').party)]);
+      assert.deepStrictEqual(r.slice(2), ['cust1', true]);
+      assert.strictEqual(r[0], r[1]);
+      assert.match(await p.textContent('#toast'), /2 فاتورة\/سند من المندوب/);
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
+  {
+    name: 'موبايل المندوب: الزباين اللي ضافهن هو (مش بالسحابة) بينشالوا بعد التنزيل، وفواتيره عليهن بتصير «زبون عام»',
+    fn: async base => {
+      const p = await page(base, { cloud: { ...REP, fullPull1: 1 }, ls: { daftar_rep_name: 'محمد' } });
+      const acc = (id, parent, name, x = {}) => ({ kind: 'accounts', id, deleted: false, updated_at: '2026-01-01T00:00:00Z', data: { id, code: id, name, type: 'asset', parent, group: false, ...x } });
+      const rows = [acc('customers', null, 'العملاء', { group: true }), acc('cust1', 'customers', 'أحمد'), acc('walkin', 'customers', 'زبون عام', { walkin: true })];
+      await p.route(/rest\/v1\/records\?company_id/, r => r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }) : r.fallback());
+      await p.evaluate(() => {
+        db.accounts.push({ id: 'cust1', code: '112001', name: 'أحمد', type: 'asset', parent: 'customers', group: false },
+          { id: 'newc', code: '112009', name: 'زبون ضافه المندوب', type: 'asset', parent: 'customers', group: false });
+        db.invoices.push({ id: 'z1', type: 'sale', no: '1', date: today(), pay: 'credit', cashAcc: '', party: 'newc', cur: 'base', rate: '', rep: 'محمد', lines: [], discount: 0, created: 1 });
+        save();
+      });
+      await p.evaluate(() => Cloud.sync(true)); await p.waitForTimeout(500);
+      const r = await p.evaluate(() => [db.accounts.some(a => a.id === 'newc'), db.accounts.some(a => a.id === 'cust1'), db.invoices.find(i => i.id === 'z1').party]);
+      assert.deepStrictEqual(r, [false, true, 'walkin']);
+      assert.ok(p.cloud.pushed.some(x => x.kind === 'invoices' && x.id === 'z1' && x.data.party === 'walkin'), 'الفاتورة المصلّحة لازم ترتفع');
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
 ];

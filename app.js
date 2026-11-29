@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.30';
+const APP_VERSION = '7.32';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -558,6 +558,8 @@ function repBoxDialog() {
 }
 const NO_BOX = '💰 صندوقك لسا ما وصل — اكبس 🔄 مزامنة. إذا ضل، خلّي المدير يفتح الإعدادات عنده';
 const SELLER_ROUTES = ['home', 'invoices', 'invoice', 'vouchers'];
+// المندوب ما بيضيف زباين جداد: الزبون الجديد ما بينرفع للمدير (بيعمل خربطة بالحسابات) — المدير بيضيفه
+const NO_NEW_PARTY = '🔒 إضافة زبون جديد مسكّرة على موبايل المندوب — خلّي المدير يضيفه وبيطلعلك لحاله';
 // موبايل انفتح من رابط/باركود نقطة البيع: بينقفل عليها من أول فتحة (حتى قبل تسجيل الدخول)
 const POS_DEV_KEY = 'daftar_pos_device';
 // قفل البرنامج: الدفتر الكامل بيفتح بس على موبايل مسجّل دخول بحساب المدير وفاتح الشركة — غير هيك شاشة دخول بس
@@ -675,7 +677,23 @@ document.addEventListener('click', e => {
 });
 // رجعنا للرئيسية بزر الرجوع ← ما عاد في شي تحتها
 window.addEventListener('popstate', () => { if (isHomeHash(location.hash)) homeBelow = false; });
+// فواتير وسندات المندوب على زبون ضافه هو (ما وصل للمدير): بتصير على «زبون عام» — بلا ما يتغيّر ولا مبلغ
+function fixOrphans() {
+  if (isSeller() || !db.accounts.some(a => a.id === 'customers')) return 0;
+  // وقت التنزيل من السحابة الحسابات ممكن تكون لسا ما وصلت كلها — منستنى يخلص
+  if (window.Cloud) { const ci = Cloud.info(); if (ci.busy || (ci.linked && !ci.lastSync)) return 0; }
+  const ids = new Set(db.accounts.map(a => a.id)), lost = id => id && !ids.has(id);
+  const inv = db.invoices.filter(i => i.rep && ['sale', 'saleReturn'].includes(i.type) && lost(i.party));
+  const vs = db.vouchers.filter(v => v.rep && lost(v.acc));
+  if (!inv.length && !vs.length) return 0;
+  const wk = ensureWalkin(); if (!wk) return 0;
+  inv.forEach(i => { i.party = wk.id; });
+  vs.forEach(v => { v.acc = wk.id; });
+  save();
+  return inv.length + vs.length;
+}
 function route() {
+  { const n = fixOrphans(); if (n) setTimeout(() => toast(`👤 ${n} فاتورة/سند من المندوب كانوا على زبون جديد ما وصلك — صاروا على «${WALKIN_NAME}»`), 600); }
   if (leaveGuard && location.hash !== curHash && leaveGuard.dirty()) {
     const target = location.hash; history.pushState(null, '', curHash); leaveGuard.ask(target); return;
   }
@@ -734,7 +752,7 @@ function enhancePartySelect(sel) {
     }).filter(Boolean).sort((x, y) => x[0] - y[0]).slice(0, 30).map(x => x[1]);
     const exact = res.some(o => normAr(acc(o.value)?.name || '') === qn);
     list.innerHTML = res.map((o, i) => `<button type="button" data-i="${i}">${esc(o.text)}${acc(o.value)?.phone ? ` <small>${esc(acc(o.value).phone)}</small>` : ''}</button>`).join('')
-      + (exact ? '' : `<button type="button" class="sx-add" data-add="1">➕ إضافة «${esc(inp.value.trim())}» ك${kindOf() === 'suppliers' ? 'مورد' : 'زبون'} جديد</button>`);
+      + (exact || isSeller() ? '' : `<button type="button" class="sx-add" data-add="1">➕ إضافة «${esc(inp.value.trim())}» ك${kindOf() === 'suppliers' ? 'مورد' : 'زبون'} جديد</button>`);
     list.hidden = false;
   };
   inp.addEventListener('input', show);
@@ -745,6 +763,7 @@ function enhancePartySelect(sel) {
   const kindOf = () => sel.dataset.kind || ([...sel.options].some(o => o.value && isUnder(o.value, 'suppliers')) ? 'suppliers' : 'customers');
   const addNew = () => {
     const name = inp.value.trim(); if (!name) return;
+    if (isSeller()) return toast(NO_NEW_PARTY, 1);
     const parent = kindOf(), p = acc(parent); if (!p) return toast('ما لقيت حساب ' + (parent === 'suppliers' ? 'الموردين' : 'العملاء'), 1);
     const na = { id: uid(), code: nextCode(p), name, type: p.type, parent, group: false, phone: '', address: '', notes: '', aliases: [] };
     db.accounts.push(na); save();
@@ -2119,7 +2138,7 @@ V.invoice = (id, q, view) => {
       ${payTop ? '' : payFld}
       <div id="cashWrap">${field({ k: 'cashAcc', l: 'الصندوق', t: 'select', opts: accOpts(isSeller() ? [myBox()].filter(Boolean) : cashAccounts()) }, inv.cashAcc)}</div>
       <div class="party-wrap">${field({ k: 'party', l: sideSale ? 'العميل' : 'المورد', t: 'select', opts: accOpts(parties, sideSale ? '— اختر العميل —' : '— بدون —') }, inv.party)}
-        <button type="button" class="mini new-party" data-act="newParty">➕ ${sideSale ? 'زبون' : 'مورد'} جديد</button></div>
+        ${isSeller() ? '' : `<button type="button" class="mini new-party" data-act="newParty">➕ ${sideSale ? 'زبون' : 'مورد'} جديد</button>`}</div>
       ${field({ k: 'cur', l: 'عملة الفاتورة', t: 'select', opts: curOpts() }, inv.cur)}
       <div id="rateWrap">${field({ k: 'rate', l: `سعر الصرف (${cur()} لكل 1 ${FX().sym})`, t: 'number' }, inv.rate)}</div>
     </div>
@@ -2295,6 +2314,7 @@ V.invoice = (id, q, view) => {
   const needParty = () => sideSale && !val('party');
   // زبون/مورد جديد من الفاتورة نفسها: بينضاف وبينختار دغري بلا ما تضيع الفاتورة
   const newParty = (typed, then) => {
+    if (isSeller()) return toast(NO_NEW_PARTY, 1);
     const parent = sideSale ? 'customers' : 'suppliers', p = acc(parent), word = sideSale ? 'الزبون' : 'المورد';
     if (!p) return toast('ما لقيت حساب ' + (sideSale ? 'العملاء' : 'الموردين'), 1);
     const d = $('#dlg'); if (d.open) d.close();
@@ -2325,8 +2345,8 @@ V.invoice = (id, q, view) => {
     if (picking) return; picking = true;
     const list = parties;
     modal('👤 اختار العميل أولاً', `<input class="search" id="ppQ" placeholder="🔎 ابحث بالاسم أو الهاتف" autocomplete="off" style="margin-bottom:8px">
-      <button type="button" class="btn pp-new" id="ppNew">➕ زبون جديد</button>
-      <div id="ppList" class="pp-list">${list.map(a => `<button type="button" class="pp-item${isWalkin(a.id) ? ' wk' : ''}" data-id="${a.id}" data-name="${esc(normAr((a.name || '') + ' ' + (a.phone || '')))}"><b>${esc(a.name)}</b>${isWalkin(a.id) ? '<small>نقدي — بيع مباشر</small>' : a.phone ? `<small>${esc(a.phone)}</small>` : ''}</button>`).join('') || '<p class="muted">ما في عملاء — كبّس «➕ زبون جديد»</p>'}</div>`);
+      ${isSeller() ? '' : '<button type="button" class="btn pp-new" id="ppNew">➕ زبون جديد</button>'}
+      <div id="ppList" class="pp-list">${list.map(a => `<button type="button" class="pp-item${isWalkin(a.id) ? ' wk' : ''}" data-id="${a.id}" data-name="${esc(normAr((a.name || '') + ' ' + (a.phone || '')))}"><b>${esc(a.name)}</b>${isWalkin(a.id) ? '<small>نقدي — بيع مباشر</small>' : a.phone ? `<small>${esc(a.phone)}</small>` : ''}</button>`).join('') || (isSeller() ? '<p class="muted">ما في عملاء — خلّي المدير يضيفهن</p>' : '<p class="muted">ما في عملاء — كبّس «➕ زبون جديد»</p>')}</div>`);
     const d = $('#dlg'), q = $('#ppQ', d);
     const done = () => { picking = false; d.removeEventListener('close', done); };
     d.addEventListener('close', done);
@@ -2334,11 +2354,11 @@ V.invoice = (id, q, view) => {
     q.oninput = () => {
       const t = normAr(q.value.trim()); let n = 0;
       $$('.pp-item', d).forEach(b => { const on = !t || b.dataset.name.includes(t); b.style.display = on ? '' : 'none'; if (on) n++; });
-      $('#ppNew', d).textContent = q.value.trim() ? `➕ إضافة «${q.value.trim()}» كزبون جديد` : '➕ زبون جديد';
-      $('#ppNew', d).classList.toggle('hot', !!t && !n);
+      if ($('#ppNew', d)) $('#ppNew', d).textContent = q.value.trim() ? `➕ إضافة «${q.value.trim()}» كزبون جديد` : '➕ زبون جديد';
+      if ($('#ppNew', d)) $('#ppNew', d).classList.toggle('hot', !!t && !n);
     };
     q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const f = $$('.pp-item', d).find(b => b.style.display !== 'none'); if (f) f.click(); else if (q.value.trim()) newParty(q.value, then); } };
-    $('#ppNew', d).onclick = () => newParty(q.value, then);
+    if ($('#ppNew', d)) $('#ppNew', d).onclick = () => newParty(q.value, then);
     $('#ppList', d).onclick = e => {
       const b = e.target.closest('.pp-item'); if (!b) return;
       const sel = $('[name="party"]', view);

@@ -91,7 +91,7 @@ const Cloud = (() => {
       let dropped = false;
       for (const k of Object.keys(st.dirty)) if (!/^(invoices|vouchers|seq)\//.test(k)) { delete st.dirty[k]; dropped = true; }
       // تنزيل كامل من جديد (مرة وحدة، أو إذا انشالت تعديلات محلية): هيك بياخد أسعار المدير يلي كانت متجاهلة
-      if (dropped || !st.fullPull1) { st.lastPull = null; st.fullPull1 = 1; saveSt(); }
+      if (dropped || !st.fullPull1 || !st.fullPull2) { st.lastPull = null; st.fullPull1 = 1; st.fullPull2 = 1; saveSt(); }
     }
     const keys = Object.keys(st.dirty); if (!keys.length) return;
     const cur = recs(), sent = {};
@@ -185,6 +185,8 @@ const Cloud = (() => {
   }
   async function pull() {
     let changed = false, first = true, since = st.lastPull, newest = st.lastPull, remoteSeq = null;
+    // تنزيل كامل بموبايل المندوب: منعرف شو الحسابات اللي بالسحابة (الباقي ضافه هو وما وصل للمدير)
+    const seen = !since && typeof isSeller === 'function' && isSeller() ? new Set() : null;
     for (;;) {
       let q = `/rest/v1/records?company_id=eq.${st.company}&select=kind,id,data,deleted,updated_at&order=updated_at.asc&limit=1000`;
       if (since) {
@@ -195,6 +197,7 @@ const Cloud = (() => {
       const rows = await http(q);
       for (const r of rows) {
         if (r.kind === 'seq') remoteSeq = r.data;
+        if (seen && r.kind === 'accounts' && !r.deleted) seen.add(r.id);
         if (apply(r)) changed = true;
         since = r.updated_at;
         if (!newest || new Date(r.updated_at) > new Date(newest)) newest = r.updated_at;
@@ -203,6 +206,20 @@ const Cloud = (() => {
       if (rows.length < 1000) break;
     }
     st.lastPull = newest;
+    // الزباين/الموردين اللي ضافهن المندوب (مش بالسحابة) بينشالوا، وفواتيره وسنداته عليهن بتصير على «زبون عام»
+    if (seen && seen.has('customers')) {
+      const loc = db.accounts.filter(a => !seen.has(a.id) && !a.group && a.id !== 'walkin' && !a.walkin && (isUnder(a.id, 'customers') || isUnder(a.id, 'suppliers')));
+      if (loc.length) {
+        const gone = new Set(loc.map(a => a.id));
+        db.accounts = db.accounts.filter(a => !gone.has(a.id)); _acc = null;
+        const wk = ensureWalkin();
+        if (wk) {
+          db.invoices.forEach(i => { if (gone.has(i.party)) { i.party = wk.id; st.dirty['invoices/' + i.id] = 1; } });
+          db.vouchers.forEach(v => { if (gone.has(v.acc)) { v.acc = wk.id; st.dirty['vouchers/' + v.id] = 1; } });
+        }
+        changed = true;
+      }
+    }
     if (rejected) { console.warn('daftar: rejected', rejected, 'invalid records from cloud'); rejected = 0; }
     if (changed) {
       try { const j = JSON.stringify(db); if (window.Store) Store.write(j); else localStorage.setItem(DBKEY, j); } catch (e) { /* */ }
