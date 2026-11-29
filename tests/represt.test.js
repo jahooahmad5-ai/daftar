@@ -72,4 +72,23 @@ module.exports = [
       assert.deepStrictEqual(p.errors, []);
     },
   },
+  {
+    name: 'المندوب ما بيقدر يضيف زبون جديد (لا من الفاتورة ولا من نافذة اختيار العميل)، والمدير بيقدر',
+    fn: async base => {
+      const p = await page(base, { cloud: REP, ls: { daftar_rep_name: 'محمد' } });
+      await setup(p);
+      await p.go('#/invoice/new?type=sale'); await p.waitForTimeout(300);
+      const n0 = await p.evaluate(() => db.accounts.length);
+      assert.strictEqual(await p.evaluate(() => !!document.querySelector('#ppNew')), false);
+      await p.fill('#ppQ', 'زبون مو موجود'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+      assert.strictEqual(await p.evaluate(() => !!document.querySelector('[data-act=newParty]')), false);
+      assert.strictEqual(await p.evaluate(() => db.accounts.length), n0);
+      assert.match(await p.textContent('#toast'), /إضافة زبون جديد مسكّرة/);
+      const o = await page(base, { cloud: OWNER });
+      await setup(o);
+      await o.go('#/invoice/new?type=sale'); await o.waitForTimeout(300);
+      assert.strictEqual(await o.evaluate(() => !!document.querySelector('#ppNew')), true);
+      assert.deepStrictEqual(p.errors, []); assert.deepStrictEqual(o.errors, []);
+    },
+  },
 ];

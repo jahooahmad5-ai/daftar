@@ -110,11 +110,11 @@ const OrderPaste = (() => {
       if (nameLine) { const n = normAr(nameLine.text); party = parties.find(a => normAr(a.name) === n) || parties.find(a => normAr(a.name).includes(n) || n.includes(normAr(a.name))); }
       const payAmt = pays.reduce((s, p) => s + p.amount, 0);
       const itemOpts = [['', '— اختر مادة / تجاهل —'], ...items.map(i => [i.id, i.code + ' - ' + i.name])];
-      const pOpts = [['', '— بدون —'], ...(nameLine && !party ? [['__new', `➕ ${sideSale ? 'زبون' : 'مورد'} جديد: ${nameLine.text}`]] : []), ...parties.map(a => [a.id, a.name])];
+      const pOpts = [['', '— بدون —'], ...(nameLine && !party && !isSeller() ? [['__new', `➕ ${sideSale ? 'زبون' : 'مورد'} جديد: ${nameLine.text}`]] : []), ...parties.map(a => [a.id, a.name])];
       const found = lines.filter(l => l.m.it).length;
       res.innerHTML = `
         <label class="fld" style="margin-top:10px"><span>${sideSale ? 'الزبون' : 'المورد'}${nameLine ? ` (مكتوب: «${esc(nameLine.text)}»)` : ''}</span>
-          <select id="opParty">${optsHtml(pOpts, party ? party.id : (nameLine ? '__new' : ''))}</select></label>
+          <select id="opParty">${optsHtml(pOpts, party ? party.id : (nameLine && !isSeller() ? '__new' : ''))}</select></label>
         <p style="margin:10px 0 4px"><b>المواد:</b> لقيت ${found} من ${lines.length}. ${found < lines.length ? '<span class="bad">الأسطر الحمرا اختار مادتها بإيدك.</span>' : ''} ${lines.some(l => l.m.it && !l.m.sure) ? '<span class="muted">الأسطر الصفرا تأكد منها.</span>' : ''}<br><small class="muted">أي مادة بتختارها بإيدك، البرنامج بيتذكر هالتسمية للمرة الجاية.</small></p>
         <div class="op-list">${lines.map((l, i) => `
           <div class="op-row ${!l.m.it ? 'bad-row' : !l.m.sure ? 'warn-row' : ''}">
@@ -136,6 +136,7 @@ const OrderPaste = (() => {
       $$('[data-op]', res).forEach(s => (s.onchange = () => { const row = s.closest('.op-row'); row.classList.remove('warn-row'); row.classList.toggle('bad-row', !s.value); }));
       $('#opOk', res).onclick = () => {
         let pid = $('#opParty', res).value;
+        if (pid === '__new' && isSeller()) return toast(NO_NEW_PARTY, 1);
         if (pid === '__new') {
           const parent = sideSale ? 'customers' : 'suppliers';
           const a = { id: uid(), code: nextCode(acc(parent)), name: nameLine.text, type: acc(parent).type, parent, group: false, phone: '', address: '', notes: '' };
