@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=7.35">
+<link rel="stylesheet" href="styles.css?v=7.36">
 </head>
 <body>
 <div class="app">
@@ -53,8 +53,8 @@
 <div id="toast"></div>
 <div id="print"></div>
 <script src="config.js"></script>
-<script src="store.js?v=7.35"></script>
-<script>Store.start(['lib/qrcode.js', 'app.js?v=7.35', 'cloud.js?v=7.35', 'printer.js?v=7.35', 'import.js?v=7.35', 'order.js?v=7.35', 'voice.js?v=7.35', 'calc.js?v=7.35'], function () {
+<script src="store.js?v=7.36"></script>
+<script>Store.start(['lib/qrcode.js', 'app.js?v=7.36', 'cloud.js?v=7.36', 'printer.js?v=7.36', 'import.js?v=7.36', 'order.js?v=7.36', 'voice.js?v=7.36', 'calc.js?v=7.36'], function () {
   if (window.Voice && Voice.supported) { ['voiceBtn', 'voiceSide'].forEach(function (id) { var b = document.getElementById(id); b.hidden = false; b.onclick = function () { document.body.classList.remove('menu-open'); Voice.listen(); }; }); }
 });</script>
 </body>

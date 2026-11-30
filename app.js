@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.35';
+const APP_VERSION = '7.36';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1049,12 +1049,11 @@ const waCanCopyPic = () => !!(window.ClipboardItem && navigator.clipboard && nav
 const WA_HELP_KEY = 'daftar_paste_help';
 function waPasteHelp(a, open, share) {
   let n = 0; try { n = +localStorage.getItem(WA_HELP_KEY) || 0; } catch (e) { /* */ }
-  if (n >= 3) { toast('🖼 الصورة منسوخة — الصقها بالمحادثة وابعت'); return open(); }
+  if (n >= 3) { toast('🖼 الصورة منسوخة — بالمحادثة اكبس «مشاركة» جنب [صورة] وابعت'); return open(); }
   try { localStorage.setItem(WA_HELP_KEY, String(n + 1)); } catch (e) { /* */ }
   const f = modal('🖼 الصورة جاهزة', `<p style="margin-top:0">✓ نسخنا الصورة. هلق بتنفتح محادثة <b>${esc((a && a.name) || 'الزبون')}</b> على واتساب، وفيها:</p>
     <ol style="line-height:1.9;padding-inline-start:22px;margin:6px 0 12px">
-      <li>اكبس على خانة الكتابة</li>
-      <li>بتطلع الصورة فوق الكيبورد ← <b>اكبس عليها</b><br><small class="muted">أو: كبسة مطوّلة على الخانة ← «لصق»</small></li>
+      <li>تحت بيطلع شريط <b>«[صورة] مشاركة»</b> ← اكبس <b>«مشاركة»</b><br><small class="muted">إذا ما طلع: اكبس على خانة الكتابة وكبسة مطوّلة ← «لصق»</small></li>
       <li>ابعت ✅</li>
     </ol>
     <div class="rc-ways">
@@ -1529,7 +1528,8 @@ function addDebt(preAcc) {
     saveText: '➕ أضف الدين',
     onSave: d => {
       const a = acc(d.acc), amount = r2(num(d.amount));
-      if (!a || !custs.includes(a)) { toast('اختر الزبون', 1); return false; }
+      // مش من قائمة «custs» القديمة: الزبون الجديد يلي انضاف من خانة البحث هلق ما بيكون فيها
+      if (!a || !customers().includes(a) || isWalkin(a.id)) { toast('اختر الزبون', 1); return false; }
       if (amount <= 0) { toast('أدخل مبلغاً صحيحاً', 1); return false; }
       const note = (d.note || '').trim();
       if (d.kind === 'old') {
