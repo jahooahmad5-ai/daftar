@@ -5,6 +5,7 @@ const { page, OWNER, REP } = require('./helpers');
 
 const setup = p => p.evaluate(() => {
   db.settings.waMode = 'text';
+  db.settings.waAutoDirect = '0'; // «اسألني أول مرة» (التلقائي إله فحص لحاله)
   window.open = u => { (window.__opened = window.__opened || []).push(decodeURIComponent(u)); };
   db.items.push({ id: 'it1', name: 'سكر', sellPrice: 1000, buyPrice: 900, openQty: 1000 });
   const c = (id, name, phone) => db.accounts.push({ id, code: '1120' + id, name, type: 'asset', parent: 'customers', group: false, phone });
