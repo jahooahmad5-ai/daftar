@@ -171,7 +171,7 @@ module.exports = [
       assert.strictEqual(c.length, 1); assert.strictEqual(c[0].types, 'image/png'); assert.strictEqual(c[0].type, 'image/png');
       assert.strictEqual(c[0].w, 1152, 'الصورة لازم تكون بالدقة العالية');
       assert.ok(c[0].h > 1000 && c[0].size > 20000, 'الصورة لازم تكون كاملة: ' + JSON.stringify(c[0]));
-      assert.match(await p.text('#dlg'), /اكبس عليها/);
+      assert.match(await p.text('#dlg'), /اكبس «مشاركة»/);
       assert.strictEqual((await opened(p)).length, 0, 'المحادثة بتنفتح بس لما يكبس «افتح المحادثة»');
       await p.click('#waOpen'); await p.waitForTimeout(200);
       let o = await opened(p);

@@ -209,6 +209,23 @@ module.exports = [
     },
   },
   {
+    name: '➕ إضافة دين لزبون جديد انضاف من خانة البحث بنفس النافذة: بينحفظ (ما بيقول «اختر الزبون»)',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER });
+      await setup(p);
+      await p.go('#/debts');
+      await p.click('.ph [data-act=add]'); await p.waitForTimeout(200);
+      await p.fill('#dlg .sx-in', 'محمد نور'); await p.waitForTimeout(100);
+      await p.click('#dlg .sx-add'); await p.waitForTimeout(200);
+      await p.selectOption('#dlg [name=kind]', 'old');
+      await p.fill('#dlg [name=amount]', '4000');
+      await p.click('#dlg footer .btn.pri'); await p.waitForTimeout(400);
+      const r = await p.evaluate(() => { const a = db.accounts.find(x => x.name === 'محمد نور'); return { open: document.getElementById('dlg').open, bal: a && partyBal(a) }; });
+      assert.deepStrictEqual(r, { open: false, bal: 4000 });
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
+  {
     name: 'العملاء عالموبايل: زر «تعديل» ظاهر جوّا الشاشة (ما بيطلع برّا الجدول) وبيفتح النافذة',
     fn: async base => {
       const p = await page(base, { cloud: OWNER });
