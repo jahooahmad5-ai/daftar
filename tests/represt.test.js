@@ -24,6 +24,27 @@ const receiptText = (p, id) => p.evaluate(id => {
 
 module.exports = [
   {
+    name: 'الزبون العام: الإيصال والواتساب بيبيّنوا مجموع الفاتورة بس — بلا حساب قديم ولا دفعة ولا رصيد',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER });
+      await p.evaluate(() => {
+        ensureWalkin();
+        const w = customers().find(a => isWalkin(a.id));
+        db.items.push({ id: 'it1', code: '1', name: 'سكر', sellPrice: 1000, buyPrice: 900, openQty: 50 });
+        // رصيد قديم عالزبون العام (من بيانات قديمة) — ما لازم يبين
+        db.vouchers.push({ id: 'vo', type: 'receipt', no: 'vo', date: daysAgo(3), acc: w.id, cashAcc: 'cash', amount: 36660, cur: 'base', rate: '', created: 1 });
+        db.invoices.push({ id: 'w1', type: 'sale', no: 'w1', date: today(), pay: 'cash', cashAcc: 'cash', party: w.id, cur: 'base', rate: '', lines: [{ item: 'it1', qty: 11, price: 1000 }], discount: 0, created: 5 });
+        save();
+      });
+      const r = await receiptText(p, 'w1');
+      assert.match(r, /مجموع الفاتورة/); assert.match(r, /11,000/);
+      assert.doesNotMatch(r, /الحساب القديم|كامل الحساب|الدفعة|رصيد الحساب|36,660/);
+      const wa = await p.evaluate(() => waInvoiceText(db.invoices.find(i => i.id === 'w1')));
+      assert.doesNotMatch(wa, /الحساب القديم|رصيد الحساب|36,660/);
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
+  {
     name: 'المندوب: الواتساب والإيصال بيبيّنوا قديش باقي من هالفاتورة (عليه / إله / مدفوعة كاملة) بلا رصيد الزبون',
     fn: async base => {
       const p = await page(base, { cloud: REP, ls: { daftar_rep_name: 'محمد' } });

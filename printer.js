@@ -17,8 +17,9 @@ const Receipt = (() => {
 
   /* ---------- رسم الإيصال ---------- */
   // أرصدة الزبون: قبل الفاتورة، بعدها، وهلق
+  // الزبون العام (زبون نقدي بلا حساب): ما إله حساب قديم ولا رصيد
   function balances(inv) {
-    const a = acc(inv.party); if (!a) return null;
+    const a = acc(inv.party); if (!a || (typeof isWalkin === 'function' && isWalkin(a.id))) return null;
     const sign = a.type === 'asset' ? 1 : -1;
     const links = new Set(db.vouchers.filter(v => v.inv === inv.id).map(v => 'v-' + v.id));
     // الترتيب حسب التاريخ ثم وقت الإنشاء (مو حسب ترتيب القيود)
@@ -35,7 +36,7 @@ const Receipt = (() => {
   }
   // رصيد الزبون قبل السند وبعده (السند بمكانه حسب التاريخ ووقت الإنشاء — مش الرصيد هلق)
   function vBalances(v) {
-    const a = acc(v.acc); if (!a) return null;
+    const a = acc(v.acc); if (!a || (typeof isWalkin === 'function' && isWalkin(a.id))) return null;
     const sign = a.type === 'asset' ? 1 : -1;
     const cr = e => { const d = e.src === 'invoice' ? db.invoices.find(x => x.id === e.ref) : e.src === 'voucher' ? db.vouchers.find(x => x.id === e.ref) : null; return d ? num(d.created) : 0; };
     let before = 0, eff = 0;
@@ -95,7 +96,7 @@ const Receipt = (() => {
     // بوضع البيّاع ما منطلّع حساب الزبون (القديم والرصيد) بالإيصال
     // مراجعة فاتورة لسا ما انحفظت: الحساب القديم جاي من برّا، والرصيد = القديم + الفاتورة − الدفعة
     const B = typeof isSeller === 'function' && isSeller() ? null
-      : opt && opt.before != null ? (a ? { before: r2(opt.before), after: r2(opt.before + (netB - paidB) * sgn) } : null)
+      : opt && opt.before != null ? (a && !(typeof isWalkin === 'function' && isWalkin(a.id)) ? { before: r2(opt.before), after: r2(opt.before + (netB - paidB) * sgn) } : null)
       : balances(inv);
     // رمز العملة (ل.س) مع المبالغ: براس العمودين إذا في جديد وقديم، وإلا جنب كل مبلغ
     const cs = db.settings.currency || 'ل.س';
@@ -115,7 +116,7 @@ const Receipt = (() => {
       row('الدفعة', paidB, { size: 23 });
       ops.push({ k: 'hr' });
       row('رصيد الحساب الحالي', B.after, { size: 26, bold: 1, box: 1 });
-    } else {
+    } else if (!(a && typeof isWalkin === 'function' && isWalkin(a.id))) { // الزبون العام: مجموع الفاتورة بس
       row('الدفعة', paidB, { size: 23 });
       // بلا حساب الزبون (موبايل المندوب): قديش باقي من هالفاتورة بس — عليه أو إله
       const rest = r2(netB - paidB);
