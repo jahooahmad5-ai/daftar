@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.36';
+const APP_VERSION = '7.37';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -493,7 +493,7 @@ function waInvoiceText(inv) {
   else if (oldOn()) s += `(بالقديم: ${oldAmt(t.net)})\n`;
   s += `الدفع: ${inv.pay === 'cash' ? 'نقدي' : 'آجل'}\n`;
   // موبايل المندوب: ما منطلّع حساب الزبون — بس قديش باقي من هالفاتورة (عليه أو إله)
-  if (a && isSeller() && inv.type === 'sale' && inv.pay === 'credit') {
+  if (a && !isWalkin(a.id) && isSeller() && inv.type === 'sale' && inv.pay === 'credit') {
     const netB = r2(t.net * docRate(inv)), paidB = r2(paidBase(inv)), rest = r2(netB - paidB);
     const o = x => (oldOn() ? ` (بالقديم ${oldAmt(x)})` : '');
     s += `————————\nالدفعة: ${fmt(paidB)}${o(paidB)}\n` + (Math.abs(rest) < 0.01 ? '*الفاتورة مدفوعة كاملة*\n'
