@@ -5,6 +5,7 @@ const { page, OWNER, REP } = require('./helpers');
 
 const setup = p => p.evaluate(() => {
   db.settings.waMode = 'text'; // هالفحوصات للإرسال كنص (الصورة إلها فحوصات لحالها تحت)
+  db.settings.waAutoDirect = '0'; // «اسألني أول مرة» (التلقائي إله فحص لحاله)
   window.open = u => { (window.__opened = window.__opened || []).push(decodeURIComponent(u)); };
   db.items.push({ id: 'it1', name: 'سكر', sellPrice: 1000, buyPrice: 900, openQty: 100 });
   db.accounts.push({ id: 'c1', code: '112001', name: 'أحمد', type: 'asset', parent: 'customers', group: false, phone: '0933123456' });
@@ -15,6 +16,37 @@ const setup = p => p.evaluate(() => {
 const opened = p => p.evaluate(() => (window.__opened || []).slice());
 
 module.exports = [
+  {
+    name: '⚡ إرسال تلقائي (الافتراضي): الزبون يلي إله رقم بتنفتح محادثته دغري من أول مرة — و«اسألني كل مرة» ببطاقته بيرجّع الشاشة',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER });
+      await setup(p);
+      await p.evaluate(() => { delete db.settings.waAutoDirect; save(); });
+      await p.go('#/invoice/inv1'); await p.click('[data-act=wa]'); await p.waitForTimeout(200);
+      assert.strictEqual(await p.evaluate(() => document.getElementById('dlg').open), false, 'بلا شاشة تأكيد');
+      let o = await opened(p);
+      assert.strictEqual(o.length, 1); assert.match(o[0], /^https:\/\/wa\.me\/963933123456\?text=/);
+      // غيّرت رقمه ببطاقته ← بيروح عالرقم الجديد دغري
+      await p.evaluate(() => { acc('c1').phone = '0944000111'; save(); });
+      await p.go('#/parties'); await p.click('[data-act=wa][data-id=c1]'); await p.waitForTimeout(200);
+      o = await opened(p); assert.match(o[1], /^https:\/\/wa\.me\/963944000111/);
+      // ببطاقة الزبون: الافتراضي «ابعت دغري»، واختيار «اسألني كل مرة» بيرجّع الشاشة
+      await p.click('[data-act=edit][data-id=c1]'); await p.waitForTimeout(200);
+      assert.strictEqual(await p.inputValue('#dlg [name=waDirect]'), '1');
+      await p.selectOption('#dlg [name=waDirect]', '0'); await p.click('#dlg footer .btn.pri'); await p.waitForTimeout(300);
+      await p.click('[data-act=wa][data-id=c1]'); await p.waitForTimeout(200);
+      assert.strictEqual(await p.evaluate(() => document.getElementById('dlg').open), true, '«اسألني كل مرة» ← شاشة التأكيد');
+      await p.closeDlg();
+      // زبون بلا رقم ← شاشة (ما في رقم نبعتله)؛ وحفظ بطاقته ما بيخليه «اسألني»
+      await p.evaluate(() => { db.accounts.push({ id: 'c2', code: '112002', name: 'سمير', type: 'asset', parent: 'customers', group: false, phone: '' }); save(); });
+      await p.go('#/invoices'); await p.go('#/parties');
+      await p.click('[data-act=edit][data-id=c2]'); await p.waitForTimeout(200); await p.click('#dlg footer .btn.pri'); await p.waitForTimeout(300);
+      assert.strictEqual(await p.evaluate(() => waMap().c2), undefined);
+      await p.evaluate(() => { acc('c2').phone = '0955111222'; save(); });
+      assert.strictEqual(await p.evaluate(() => waDirectFor(acc('c2'))), '963955111222');
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
   {
     name: 'أول مرة بتطلع شاشة التأكيد، وبعدها الفاتورة بتنبعت دغري على رقم الزبون',
     fn: async base => {

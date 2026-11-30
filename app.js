@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.37';
+const APP_VERSION = '7.38';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -359,11 +359,22 @@ const balWords = (a, b) => {
    محفوظ على هالموبايل: رقم الزبون (بالصيغة الدولية) — وإذا تغيّر رقمه ببطاقته، بترجع شاشة التأكيد مرة */
 const WA_KEY = 'daftar_wa_direct';
 const waMap = () => { try { return JSON.parse(localStorage.getItem(WA_KEY) || '{}') || {}; } catch (e) { return {}; } };
+// ph: رقم ← ابعت دغري عليه؛ 'ask' ← اسألني كل مرة (لهالزبون)؛ '' ← رجّعه للافتراضي
 function waSetDirect(id, ph) {
   const m = waMap(); if (ph) m[id] = ph; else delete m[id];
   try { localStorage.setItem(WA_KEY, JSON.stringify(m)); } catch (e) { /* */ }
 }
-const waDirectFor = a => { if (!a) return ''; const d = waMap()[a.id]; if (!d) return ''; const cur = waPhone(a.phone); return !cur || cur === d ? d : ''; };
+/* إرسال تلقائي (من الإعدادات، شغّال افتراضياً): أي زبون إله رقم ببطاقته بتنفتح محادثته دغري بلا شاشة تأكيد —
+   إلا إذا اخترت لهالزبون «اسألني كل مرة» */
+const waAutoOn = () => db.settings.waAutoDirect !== '0';
+const waDirectFor = a => {
+  if (!a || isWalkin(a.id)) return '';
+  const d = waMap()[a.id], cur = waPhone(a.phone);
+  if (d === 'ask') return '';
+  if (waAutoOn()) return cur || d || '';
+  if (!d) return '';
+  return !cur || cur === d ? d : '';
+};
 const waUrl = (ph, text) => `https://wa.me/${ph || ''}${text ? '?text=' + encodeURIComponent(text) : ''}`;
 function waSend(a, text, onSent, pic) {
   const open = (ph, msg) => {
@@ -408,7 +419,7 @@ function waSend(a, text, onSent, pic) {
     const ph = waPhone(inp.value);
     if (!ph) { toast('الرقم مو صحيح', 1); inp.focus(); return; }
     if (a && inp.value.trim() !== (a.phone || '')) { a.phone = inp.value.trim(); save(); }
-    if (a) waSetDirect(a.id, $('#waDir', d) && $('#waDir', d).checked ? ph : '');
+    if (a) waSetDirect(a.id, $('#waDir', d) && $('#waDir', d).checked ? ph : 'ask');
     d.close(); go(ph);
   };
   $('#waAny', d).onclick = () => { d.close(); if (pic) pic.share(); else { waAskSave(a); open(''); } };
@@ -1400,7 +1411,7 @@ function partyForm(a, kind) {
   fl.push({ k: 'aliases', l: 'أسماء تانية (متل ما بتحكيه أو بتكتبه — كل اسم بسطر)', t: 'textarea', full: 1 });
   fl.push({ k: 'notes', l: 'ملاحظات', t: 'textarea', full: 1 });
   if (a) fl.splice(2, 0, { k: 'waDirect', l: '📲 واتساب', t: 'select', opts: [['1', 'ابعت دغري على رقمه'], ['0', 'اسألني كل مرة']] });
-  const vals = a ? { ...a, aliases: (a.aliases || []).join('\n'), waDirect: waDirectFor(a) ? '1' : '0' } : { code: nextCode(acc(parent)) };
+  const vals = a ? { ...a, aliases: (a.aliases || []).join('\n'), waDirect: waMap()[a.id] === 'ask' || (!waAutoOn() && !waDirectFor(a)) ? '0' : '1' } : { code: nextCode(acc(parent)) };
   if (!a) reserveNo('entry'); // لقيد الرصيد الافتتاحي (إذا انكتب)
   modal(a ? 'تعديل' : (kind === 'c' ? 'عميل جديد' : 'مورد جديد'), fields(fl, vals), {
     onSave: d => {
@@ -1410,7 +1421,7 @@ function partyForm(a, kind) {
       if (a) {
         Object.assign(a, { name: d.name.trim(), phone: d.phone, address: d.address, notes: d.notes, code, aliases });
         const ph = waPhone(d.phone);
-        if (d.waDirect === '1' && ph) waSetDirect(a.id, ph); else if (d.waDirect === '0' || !ph) waSetDirect(a.id, '');
+        if (d.waDirect === '1' && ph) waSetDirect(a.id, ph); else if (d.waDirect === '0') waSetDirect(a.id, 'ask'); else waSetDirect(a.id, '');
       }
       else {
         const na = { id: uid(), code, name: d.name.trim(), type: acc(parent).type, parent, group: false, phone: d.phone, address: d.address, notes: d.notes, aliases };
@@ -3657,6 +3668,7 @@ V.settings = (id, q, view) => {
       { k: 'startDate', l: 'تاريخ بداية الفترة المحاسبية', t: 'date', req: 1 },
       { k: 'paperWidth', l: 'عرض ورق الطابعة الحرارية', t: 'select', opts: [['80', '80 مم (3 إنش)'], ['58', '58 مم (2 إنش)']] },
       { k: 'waMode', l: '🟢 إرسال الفاتورة والسند على واتساب', t: 'select', opts: [['text', '✉️ نص (بيروح دغري على رقم الزبون)'], ['img', '🖼 صورة (بتنفتح محادثة الزبون دغري — بتلصق الصورة وبتبعت)'], ['pdf', '📄 PDF (ملف بجودته الكاملة، الزبون بيفتحه)']] },
+      { k: 'waAutoDirect', l: '📲 الزبون يلي إله رقم ببطاقته', t: 'select', opts: [['1', '⚡ ابعت عالواتساب دغري على رقمه (بلا سؤال)'], ['0', 'اسألني أول مرة لكل زبون']] },
       { k: 'waAuto', l: '📤 واتساب فواتير وقبوضات المندوب', t: 'select', opts: [['0', 'بس لما المندوب يختار «من موبايل المدير»'], ['1', 'كلها بتروح لصندوق الإرسال عندي لحالها']] },
       { k: 'printFast', l: 'سرعة طباعة البلوتوث', t: 'select', opts: [['1', '⚡ سريعة (ضعف السرعة)'], ['0', 'عادية (أنعم شوي)']] },
       { k: 'receiptCp', l: 'عمود سعر المستهلك بالإيصال', t: 'select', opts: [['1', 'يطلع دايماً'], ['0', 'لا يطلع']] },
