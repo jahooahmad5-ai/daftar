@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.33';
+const APP_VERSION = '7.34';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -389,6 +389,7 @@ function waSend(a, text, onSent, pic) {
     ${pic ? '<p class="muted" style="font-size:13px">🖼 رح تنسخ الصورة وتنفتح محادثة الزبون — بتلصقها وبتبعت.</p>' : ''}
     <div class="rc-ways">
       <button type="button" class="btn wa" id="waGo">✅ ابعت لهالرقم</button>
+      ${canPick && a && !(a && a.phone) ? '<button type="button" class="btn pri" id="waCGo">📇 اختار رقمه من جهات الاتصال وابعت</button>' : ''}
       <button type="button" class="btn" id="waAny">${pic ? '📤 اختار المحادثة من قائمة المشاركة' : '💬 اختار المحادثة من واتساب'}</button>
     </div>
     ${text ? `<details style="margin-top:10px"><summary class="muted" style="font-size:13px">شوف الرسالة</summary><pre style="white-space:pre-wrap;font:inherit;font-size:13px;background:#f7faf9;padding:8px;border-radius:8px">${esc(text)}</pre></details>` : ''}`);
@@ -396,7 +397,11 @@ function waSend(a, text, onSent, pic) {
   const upd = () => { const p = waPhone(inp.value); hint.textContent = inp.value.trim() ? (p ? '✓ الرقم: +' + p : '⚠️ الرقم مو صحيح') : 'ما في رقم — فيك تختار المحادثة من واتساب'; };
   inp.oninput = upd; upd();
   const c = $('#waC', d);
-  if (c) c.onclick = async () => { try { const [r] = await navigator.contacts.select(['tel', 'name'], { multiple: false }); if (r && r.tel && r.tel[0]) { inp.value = r.tel[0]; upd(); } } catch (e) {} };
+  const pickC = async () => { try { const [r] = await navigator.contacts.select(['tel', 'name'], { multiple: false }); if (r && r.tel && r.tel[0]) { inp.value = r.tel[0]; upd(); return true; } } catch (e) { /* */ } return false; };
+  if (c) c.onclick = pickC;
+  // جهات الاتصال ← بيحفظ الرقم مع الزبون وبيبعت دغري (والمرات الجاية ذاتي)
+  const cg = $('#waCGo', d);
+  if (cg) cg.onclick = async () => { if (await pickC()) $('#waGo', d).click(); };
   $('#waGo', d).onclick = () => {
     const ph = waPhone(inp.value);
     if (!ph) { toast('الرقم مو صحيح', 1); inp.focus(); return; }
@@ -404,7 +409,47 @@ function waSend(a, text, onSent, pic) {
     if (a) waSetDirect(a.id, $('#waDir', d) && $('#waDir', d).checked ? ph : '');
     d.close(); go(ph);
   };
-  $('#waAny', d).onclick = () => { d.close(); if (pic) pic.share(); else open(''); };
+  $('#waAny', d).onclick = () => { d.close(); if (pic) pic.share(); else { waAskSave(a); open(''); } };
+}
+/* الواتساب ما بيخبّر البرنامج لمين بعتت — فلما ترجع من الواتساب منسألك مرة: «احفظ رقمه؟»
+   وإذا حفظته (كتابة أو من جهات الاتصال) المرات الجاية بتنبعت لمحادثته ذاتي بلا اختيار */
+function waAskSave(a, now) {
+  if (!a || isWalkin(a.id) || waDirectFor(a)) return;
+  if (now) return waAskDlg(a);
+  let left = false;
+  const onVis = () => {
+    if (document.hidden) { left = true; return; }
+    if (!left) return;
+    document.removeEventListener('visibilitychange', onVis);
+    setTimeout(() => waAskDlg(a), 300);
+  };
+  document.addEventListener('visibilitychange', onVis);
+  setTimeout(() => document.removeEventListener('visibilitychange', onVis), 15 * 60000);
+}
+function waAskDlg(a) {
+  if (waDirectFor(a) || ($('#dlg') && $('#dlg').open)) return;
+  const canPick = 'contacts' in navigator && 'ContactsManager' in window;
+  const f = modal('💾 احفظ رقم ' + a.name, `<p style="margin-top:0">بعتها لـ <b>${esc(a.name)}</b>؟ احفظ رقم الواتساب تبعه، والمرات الجاية <b>بتنفتح محادثته ذاتي</b> بلا ما تختارها.</p>
+    <div style="display:flex;gap:6px"><input id="waSvPh" type="tel" inputmode="tel" dir="ltr" placeholder="09xxxxxxxx" value="${esc(a.phone || '')}" style="flex:1">
+      ${canPick ? '<button type="button" class="btn" id="waSvC" title="من جهات الاتصال">📇</button>' : ''}</div>
+    <p class="muted" id="waSvHint" style="font-size:13px;margin:6px 0"></p>
+    <div class="rc-ways">
+      <button type="button" class="btn wa" id="waSvOk">💾 احفظ — والإرسال بعدين ذاتي</button>
+      <button type="button" class="btn" id="waSvNo">لاحقاً</button>
+    </div>`);
+  const inp = $('#waSvPh', f), hint = $('#waSvHint', f);
+  const upd = () => { const p = waPhone(inp.value); hint.textContent = inp.value.trim() ? (p ? '✓ الرقم: +' + p : '⚠️ الرقم مو صحيح') : ''; };
+  inp.oninput = upd; upd();
+  const c = $('#waSvC', f);
+  if (c) c.onclick = async () => { try { const [r] = await navigator.contacts.select(['tel', 'name'], { multiple: false }); if (r && r.tel && r.tel[0]) { inp.value = r.tel[0]; upd(); } } catch (e) { /* */ } };
+  $('#waSvOk', f).onclick = () => {
+    const ph = waPhone(inp.value);
+    if (!ph) { toast('الرقم مو صحيح', 1); inp.focus(); return; }
+    if (inp.value.trim() !== (a.phone || '')) { a.phone = inp.value.trim(); save(); }
+    waSetDirect(a.id, ph);
+    $('#dlg').close(); toast(`✓ انحفظ — المرة الجاية بتنبعت لـ ${a.name} ذاتي`);
+  };
+  $('#waSvNo', f).onclick = () => $('#dlg').close();
 }
 const waHead = () => `*${db.settings.company}*`;
 function waVoucherText(v) {
@@ -3378,22 +3423,24 @@ V.report = (type, q, view) => {
       `<p class="${okk ? 'ok' : 'bad'}">${okk ? 'الميزان متوازن ✓' : 'الميزان غير متوازن!'}</p>`;
   }
 
-  const section = (rootId, RU, title) => {
+  // oc: عمود تالت بالعملة القديمة (قائمة الدخل إذا «العملة القديمة» شغّالة)
+  const section = (rootId, RU, title, oc) => {
+    const o = v => (oc ? `<td class="n muted">${oldAmt(v)}</td>` : '');
     const rows = treeOrder().filter(({ a }) => isUnder(a.id, rootId) && a.id !== rootId && r2(natural(a, RU[a.id]))).map(({ a, d }) =>
-      `<tr class="${isGroup(a) ? 'grp' : ''}"><td style="padding-inline-start:${10 + (d - 1) * 16}px">${esc(a.name)}</td><td class="n">${fmt(natural(a, RU[a.id]))}</td></tr>`).join('');
+      `<tr class="${isGroup(a) ? 'grp' : ''}"><td style="padding-inline-start:${10 + (d - 1) * 16}px">${esc(a.name)}</td><td class="n">${fmt(natural(a, RU[a.id]))}</td>${o(natural(a, RU[a.id]))}</tr>`).join('');
     const tot = natural(acc(rootId), RU[rootId]);
-    return { html: `<tr class="sec-title"><td colspan="2">${title}</td></tr>${rows}<tr class="grp"><td>إجمالي ${title}</td><td class="n">${fmt(tot)}</td></tr>`, tot };
+    return { html: `<tr class="sec-title"><td colspan="${oc ? 3 : 2}">${title}</td></tr>${rows}<tr class="grp"><td>إجمالي ${title}</td><td class="n">${fmt(tot)}</td>${o(tot)}</tr>`, tot };
   };
 
   if (type === 'income') {
     filters = [F.from, F.to];
     const RU = rollup(sums(from, to));
-    const rv = section('revenue', RU, 'الإيرادات'), ex = section('expenses', RU, 'المصاريف'), net = rv.tot - ex.tot;
+    const oc = oldOn(), rv = section('revenue', RU, 'الإيرادات', oc), ex = section('expenses', RU, 'المصاريف', oc), net = rv.tot - ex.tot;
     // تنبيه: شو ممكن يكبّر الربح على الفاضي
     const nAuto = db.items.filter(it => buyAuto(it)).length, nNeg = negItems().length;
     const warn = (nAuto ? `<a class="pw-warn" href="#/report/autobuy?from=${esc(from)}&to=${esc(to)}">⚠️ ${nAuto} مادة سعر شرائها مو حقيقي (انعبّى لحاله أو ناقص) — الربح ممكن يكون أكبر من الحقيقي ← <u>صلّحها</u></a>` : '')
       + (nNeg ? `<a class="pw-warn" href="#/items">⚠️ ${nNeg} مادة كميتها بالسالب (انباعت بلا شراء، كلفتها ناقصة) ← <u>🛒 شراء المواد السالبة</u></a>` : '');
-    body = warn + table(['البند', 'المبلغ'], rv.html + ex.html, `<tr><td>${net >= 0 ? 'صافي الربح' : 'صافي الخسارة'}</td><td class="n ${net < 0 ? 'neg' : 'pos'}">${fmt(Math.abs(net))}</td></tr>`);
+    body = warn + table(['البند', 'المبلغ', ...(oc ? ['بالقديم'] : [])], rv.html + ex.html, `<tr><td>${net >= 0 ? 'صافي الربح' : 'صافي الخسارة'}</td><td class="n ${net < 0 ? 'neg' : 'pos'}">${fmt(Math.abs(net))}</td>${oc ? `<td class="n ${net < 0 ? 'neg' : 'pos'}">${oldAmt(Math.abs(net))}</td>` : ''}</tr>`);
   }
 
   if (type === 'balance') {

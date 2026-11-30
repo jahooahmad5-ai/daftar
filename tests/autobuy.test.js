@@ -3,6 +3,7 @@
 const assert = require('assert');
 const { page, OWNER } = require('./helpers');
 
+const fmtN = n => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 module.exports = [
   {
     name: 'بيطلع بالتقرير اللي سعره انعبّى لحاله، والتصليح بيعدّل البطاقة وفاتورة شراء المواد السالبة والربح',
@@ -22,6 +23,15 @@ module.exports = [
       await p.click('[data-act=save]'); await p.waitForTimeout(400);
       await p.go('#/report/income');
       assert.match(await p.text(), /3 مادة سعر شرائها مو حقيقي/);
+      // عمود «بالقديم» بقائمة الدخل: بيطلع بس إذا العملة القديمة شغّالة، وهو المبلغ × معامل القديم
+      await p.evaluate(() => { db.settings.showOld = '1'; db.settings.oldFactor = '100'; });
+      await p.go('#/'); await p.go('#/report/income');
+      const oc = await p.evaluate(() => { const t = document.querySelector('#rep table') || document.querySelector('table'); return { th: [...t.querySelectorAll('thead th')].map(x => x.textContent), net: [...t.querySelectorAll('tfoot td')].map(x => x.textContent) }; });
+      assert.deepStrictEqual(oc.th, ['البند', 'المبلغ', 'بالقديم']);
+      assert.strictEqual(oc.net[2], fmtN(Number(oc.net[1].replace(/,/g, '')) * 100));
+      await p.evaluate(() => { db.settings.showOld = ''; });
+      await p.go('#/'); await p.go('#/report/income');
+      assert.doesNotMatch(await p.text('thead'), /بالقديم/);
       await p.go('#/report/autobuy');
       const t = await p.text();
       assert.match(t, /سكر/); assert.match(t, /رز/); assert.match(t, /زيت/); assert.doesNotMatch(t, /شاي/);

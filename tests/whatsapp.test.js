@@ -399,4 +399,34 @@ module.exports = [
       assert.deepStrictEqual(p.errors, []);
     },
   },
+  {
+    name: 'زبون بلا رقم: «اختار المحادثة من واتساب» ← لما ترجع بيسألك تحفظ رقمه، وبعدها الإرسال ذاتي',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER });
+      await setup(p);
+      await p.evaluate(() => { acc('c1').phone = ''; save(); });
+      const vis = h => p.evaluate(h => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, h);
+      await p.go('#/invoice/inv1'); await p.click('[data-act=wa]'); await p.waitForTimeout(200);
+      await p.click('#waAny'); await p.waitForTimeout(200);
+      let o = await opened(p);
+      assert.match(o[0], /^https:\/\/wa\.me\/\?text=/, 'بتنفتح قائمة محادثات الواتساب');
+      // طلع عالواتساب ورجع ← بيسأل
+      await vis(true); await vis(false); await p.waitForTimeout(500);
+      assert.match(await p.text('#dlg'), /احفظ رقم أحمد/);
+      await p.fill('#waSvPh', '0944555666'); await p.click('#waSvOk'); await p.waitForTimeout(200);
+      assert.strictEqual(await p.evaluate(() => acc('c1').phone), '0944555666', 'الرقم انحفظ ببطاقة الزبون');
+      // المرة الجاية: دغري لمحادثته
+      await p.go('#/invoices'); await p.go('#/invoice/inv1'); await p.click('[data-act=wa]'); await p.waitForTimeout(200);
+      assert.strictEqual(await p.evaluate(() => document.getElementById('dlg').open), false);
+      o = await opened(p);
+      assert.match(o[1], /^https:\/\/wa\.me\/963944555666\?text=/);
+      // «لاحقاً» ما بيحفظ شي
+      await p.evaluate(() => { acc('c1').phone = ''; save(); localStorage.removeItem('daftar_wa_direct'); });
+      await p.go('#/invoices'); await p.go('#/invoice/inv1'); await p.click('[data-act=wa]'); await p.waitForTimeout(200);
+      await p.click('#waAny'); await vis(true); await vis(false); await p.waitForTimeout(500);
+      await p.click('#waSvNo'); await p.waitForTimeout(200);
+      assert.strictEqual(await p.evaluate(() => acc('c1').phone), '');
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
 ];
