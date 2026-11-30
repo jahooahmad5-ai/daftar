@@ -1387,8 +1387,8 @@ V.parties = (id, q, view) => {
   let total = 0;
   const rows = list.map(a => {
     const b = natural(a, R[a.id]); total += b;
-    return `<tr data-name="${esc(a.name + ' ' + (a.phone || ''))}"><td class="n">${esc(a.code)}</td><td>${esc(a.name)}</td><td class="n">${esc(a.phone || '')}</td>
-    <td class="n ${b > 0 ? (k === 'c' ? 'pos' : 'neg') : ''}">${fmt(b)}</td>
+    return `<tr data-name="${esc(a.name + ' ' + (a.phone || ''))}"><td class="n pt-code">${esc(a.code)}</td><td class="pt-name">${esc(a.name)}</td><td class="n pt-ph">${esc(a.phone || '')}</td>
+    <td class="n pt-bal ${b > 0 ? (k === 'c' ? 'pos' : 'neg') : ''}">${fmt(b)}</td>
     <td class="ac"><a class="mini" href="#/report/statement?acc=${a.id}">كشف حساب</a>
       <button class="mini wa" data-act="wa" data-id="${a.id}">واتساب</button>
       <a class="mini" href="#/vouchers?new=${k === 'c' ? 'receipt' : 'payment'}&acc=${a.id}">${k === 'c' ? 'قبض' : 'دفع'}</a>
@@ -1398,7 +1398,7 @@ V.parties = (id, q, view) => {
     <div class="tabs"><a href="#/parties?t=c" class="${k === 'c' ? 'on' : ''}">العملاء (${customers().length})</a><a href="#/parties?t=s" class="${k === 's' ? 'on' : ''}">الموردون (${suppliers().length})</a></div>
     <div class="card"><input class="search" id="q" placeholder="🔎 بحث بالاسم أو الهاتف" style="margin-bottom:10px">
     ${table(['الرمز', 'الاسم', 'الهاتف', k === 'c' ? 'الرصيد (لنا عليه)' : 'الرصيد (له علينا)', ''], rows,
-      `<tr><td colspan="3">الإجمالي</td><td class="n">${fmt(total)}</td><td></td></tr>`)}</div>`;
+      `<tr><td colspan="3">الإجمالي</td><td class="n">${fmt(total)}</td><td></td></tr>`, 'pt-tbl')}</div>`;
   $('#q', view).oninput = e => { const s = e.target.value.trim(); $$('tbody tr[data-name]', view).forEach(tr => (tr.style.display = tr.dataset.name.includes(s) ? '' : 'none')); };
   onAct(view, {
     add: () => partyForm(null, k),
@@ -1593,12 +1593,13 @@ V.debts = (id, q, view) => {
       </div></div>`;
   }).join('');
   const due = cnt(promiseDue);
+  const kOld = v => (oldOn() && v ? `<small class="muted cp-sub">بالقديم ${oldAmt(v)}</small>` : '');
   view.innerHTML = head('💳 الديون', `<button class="btn pri" data-act="add">➕ إضافة دين</button><a class="btn" href="#/report/custprofit">📈 أرباح الزباين</a><a class="btn" href="#/parties?t=c">👥 كل العملاء</a>`) + `
     <div class="kpis k2">
-      ${kpi('إجمالي الديون لنا', `${fmt(total)} <small>${C}</small>`, 'p')}
+      ${kpi('إجمالي الديون لنا', `${fmt(total)} <small>${C}</small>${kOld(total)}`, 'p')}
       ${kpi('عدد المديونين', all.length, 'g')}
       ${kpi('متأخر أكتر من ٣٠ يوم', `${fmt(r2(ages[1] + ages[2] + ages[3]))} <small>${C}</small>`, 'r')}
-      ${kpi('مقبوض من الزباين هالشهر', `${fmt(got)} <small>${C}</small>`, 'g')}
+      ${kpi('مقبوض من الزباين هالشهر', `${fmt(got)} <small>${C}</small>${kOld(got)}`, 'g')}
     </div>
     ${total ? `<div class="card"><h3>أعمار الديون</h3><div class="age-bar">${ages.map((v, i) => (v ? `<i class="b${i}" style="flex:${v}"></i>` : '')).join('')}</div>
       <div class="age-leg">${ages.map((v, i) => `<span><i class="b${i}"></i>${AGE_BUCKETS[i][2]}: <b>${fmt(v)}</b> <small class="muted">${Math.round(v / total * 100)}٪</small></span>`).join('')}</div></div>` : ''}
