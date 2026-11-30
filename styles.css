@@ -605,3 +605,21 @@ body.sheet-open .inv-bar .bar-edit{display:none}
 .pay-rest{display:block;text-align:center;font-size:13px;font-weight:700;color:#b42318}
 .pay-rest.plus{color:#0f7a4f}
 .tot-box #payRest{display:none}
+/* العملاء والموردون عالموبايل: كل زبون كرت والأزرار (تعديل، حذف...) تحته بدل ما تطلع برّا الشاشة */
+@media (max-width:700px){
+  .pt-tbl thead{display:none}
+  .pt-tbl,.pt-tbl tbody,.pt-tbl tfoot{display:block}
+  .pt-tbl tbody tr{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+  .pt-tbl tbody td{border:0;padding:0}
+  .pt-tbl .pt-code{grid-row:1;grid-column:1;color:var(--muted);font-size:13px}
+  .pt-tbl .pt-name{grid-row:1;grid-column:2;font-weight:600}
+  .pt-tbl .pt-bal{grid-row:1;grid-column:3;font-weight:700}
+  .pt-tbl .pt-ph{grid-row:2;grid-column:1/-1;color:var(--muted);font-size:13px;text-align:start}
+  .pt-tbl .pt-ph:empty{display:none}
+  .pt-tbl td.ac{grid-row:3;grid-column:1/-1;white-space:normal;text-align:start;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .pt-tbl td.ac .mini{margin:0}
+  .pt-tbl tbody td.empty{grid-column:1/-1}
+  .pt-tbl tfoot tr{display:flex;justify-content:space-between;padding:10px 4px;font-weight:700}
+  .pt-tbl tfoot td{border:0;padding:0}
+  .pt-tbl tfoot td:empty{display:none}
+}

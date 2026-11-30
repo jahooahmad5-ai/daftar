@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.32';
+const APP_VERSION = '7.35';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -199,13 +199,15 @@ function fillPrices(it, salePrice) {
   let ch = false;
   if (isSeller()) return ch; // المندوب ما بيعدّل بطاقات المواد
   if (!num(it.sellPrice) && num(salePrice) > 0) { it.sellPrice = r2(num(salePrice)); ch = true; }
-  if (!num(it.buyPrice) && num(it.sellPrice) > 0) { it.buyPrice = r2(num(it.sellPrice) * AUTO_BUY); it.autoBuy = it.buyPrice; ch = true; }
+  if (!num(it.buyPrice) && num(it.sellPrice) > 0) { it.buyPrice = r2(num(it.sellPrice) * AUTO_BUY); it.autoBuy = it.buyPrice; it.buyOk = 0; ch = true; }
   return ch;
 }
 // سعر شراء مو حقيقي: انعبّى لحاله (المبيع − 20٪) وما حدا عدّله، أو ما في سعر شراء أبداً
+// buyOk: إنت أكّدته (من 💾 أو كتبته ببطاقة المادة) ← حقيقي حتى لو طلع بالصدفة = المبيع − 20٪
 const buyAuto = it => {
   const b = num(it.buyPrice), sp = num(it.sellPrice);
   if (!b) return 'none';
+  if (it.buyOk) return '';
   if ((num(it.autoBuy) && num(it.autoBuy) === b) || (sp > 0 && b === r2(sp * AUTO_BUY))) return 'auto';
   return '';
 };
@@ -389,6 +391,7 @@ function waSend(a, text, onSent, pic) {
     ${pic ? '<p class="muted" style="font-size:13px">🖼 رح تنسخ الصورة وتنفتح محادثة الزبون — بتلصقها وبتبعت.</p>' : ''}
     <div class="rc-ways">
       <button type="button" class="btn wa" id="waGo">✅ ابعت لهالرقم</button>
+      ${canPick && a && !(a && a.phone) ? '<button type="button" class="btn pri" id="waCGo">📇 اختار رقمه من جهات الاتصال وابعت</button>' : ''}
       <button type="button" class="btn" id="waAny">${pic ? '📤 اختار المحادثة من قائمة المشاركة' : '💬 اختار المحادثة من واتساب'}</button>
     </div>
     ${text ? `<details style="margin-top:10px"><summary class="muted" style="font-size:13px">شوف الرسالة</summary><pre style="white-space:pre-wrap;font:inherit;font-size:13px;background:#f7faf9;padding:8px;border-radius:8px">${esc(text)}</pre></details>` : ''}`);
@@ -396,7 +399,11 @@ function waSend(a, text, onSent, pic) {
   const upd = () => { const p = waPhone(inp.value); hint.textContent = inp.value.trim() ? (p ? '✓ الرقم: +' + p : '⚠️ الرقم مو صحيح') : 'ما في رقم — فيك تختار المحادثة من واتساب'; };
   inp.oninput = upd; upd();
   const c = $('#waC', d);
-  if (c) c.onclick = async () => { try { const [r] = await navigator.contacts.select(['tel', 'name'], { multiple: false }); if (r && r.tel && r.tel[0]) { inp.value = r.tel[0]; upd(); } } catch (e) {} };
+  const pickC = async () => { try { const [r] = await navigator.contacts.select(['tel', 'name'], { multiple: false }); if (r && r.tel && r.tel[0]) { inp.value = r.tel[0]; upd(); return true; } } catch (e) { /* */ } return false; };
+  if (c) c.onclick = pickC;
+  // جهات الاتصال ← بيحفظ الرقم مع الزبون وبيبعت دغري (والمرات الجاية ذاتي)
+  const cg = $('#waCGo', d);
+  if (cg) cg.onclick = async () => { if (await pickC()) $('#waGo', d).click(); };
   $('#waGo', d).onclick = () => {
     const ph = waPhone(inp.value);
     if (!ph) { toast('الرقم مو صحيح', 1); inp.focus(); return; }
@@ -404,7 +411,47 @@ function waSend(a, text, onSent, pic) {
     if (a) waSetDirect(a.id, $('#waDir', d) && $('#waDir', d).checked ? ph : '');
     d.close(); go(ph);
   };
-  $('#waAny', d).onclick = () => { d.close(); if (pic) pic.share(); else open(''); };
+  $('#waAny', d).onclick = () => { d.close(); if (pic) pic.share(); else { waAskSave(a); open(''); } };
+}
+/* الواتساب ما بيخبّر البرنامج لمين بعتت — فلما ترجع من الواتساب منسألك مرة: «احفظ رقمه؟»
+   وإذا حفظته (كتابة أو من جهات الاتصال) المرات الجاية بتنبعت لمحادثته ذاتي بلا اختيار */
+function waAskSave(a, now) {
+  if (!a || isWalkin(a.id) || waDirectFor(a)) return;
+  if (now) return waAskDlg(a);
+  let left = false;
+  const onVis = () => {
+    if (document.hidden) { left = true; return; }
+    if (!left) return;
+    document.removeEventListener('visibilitychange', onVis);
+    setTimeout(() => waAskDlg(a), 300);
+  };
+  document.addEventListener('visibilitychange', onVis);
+  setTimeout(() => document.removeEventListener('visibilitychange', onVis), 15 * 60000);
+}
+function waAskDlg(a) {
+  if (waDirectFor(a) || ($('#dlg') && $('#dlg').open)) return;
+  const canPick = 'contacts' in navigator && 'ContactsManager' in window;
+  const f = modal('💾 احفظ رقم ' + a.name, `<p style="margin-top:0">بعتها لـ <b>${esc(a.name)}</b>؟ احفظ رقم الواتساب تبعه، والمرات الجاية <b>بتنفتح محادثته ذاتي</b> بلا ما تختارها.</p>
+    <div style="display:flex;gap:6px"><input id="waSvPh" type="tel" inputmode="tel" dir="ltr" placeholder="09xxxxxxxx" value="${esc(a.phone || '')}" style="flex:1">
+      ${canPick ? '<button type="button" class="btn" id="waSvC" title="من جهات الاتصال">📇</button>' : ''}</div>
+    <p class="muted" id="waSvHint" style="font-size:13px;margin:6px 0"></p>
+    <div class="rc-ways">
+      <button type="button" class="btn wa" id="waSvOk">💾 احفظ — والإرسال بعدين ذاتي</button>
+      <button type="button" class="btn" id="waSvNo">لاحقاً</button>
+    </div>`);
+  const inp = $('#waSvPh', f), hint = $('#waSvHint', f);
+  const upd = () => { const p = waPhone(inp.value); hint.textContent = inp.value.trim() ? (p ? '✓ الرقم: +' + p : '⚠️ الرقم مو صحيح') : ''; };
+  inp.oninput = upd; upd();
+  const c = $('#waSvC', f);
+  if (c) c.onclick = async () => { try { const [r] = await navigator.contacts.select(['tel', 'name'], { multiple: false }); if (r && r.tel && r.tel[0]) { inp.value = r.tel[0]; upd(); } } catch (e) { /* */ } };
+  $('#waSvOk', f).onclick = () => {
+    const ph = waPhone(inp.value);
+    if (!ph) { toast('الرقم مو صحيح', 1); inp.focus(); return; }
+    if (inp.value.trim() !== (a.phone || '')) { a.phone = inp.value.trim(); save(); }
+    waSetDirect(a.id, ph);
+    $('#dlg').close(); toast(`✓ انحفظ — المرة الجاية بتنبعت لـ ${a.name} ذاتي`);
+  };
+  $('#waSvNo', f).onclick = () => $('#dlg').close();
 }
 const waHead = () => `*${db.settings.company}*`;
 function waVoucherText(v) {
@@ -1387,8 +1434,8 @@ V.parties = (id, q, view) => {
   let total = 0;
   const rows = list.map(a => {
     const b = natural(a, R[a.id]); total += b;
-    return `<tr data-name="${esc(a.name + ' ' + (a.phone || ''))}"><td class="n">${esc(a.code)}</td><td>${esc(a.name)}</td><td class="n">${esc(a.phone || '')}</td>
-    <td class="n ${b > 0 ? (k === 'c' ? 'pos' : 'neg') : ''}">${fmt(b)}</td>
+    return `<tr data-name="${esc(a.name + ' ' + (a.phone || ''))}"><td class="n pt-code">${esc(a.code)}</td><td class="pt-name">${esc(a.name)}</td><td class="n pt-ph">${esc(a.phone || '')}</td>
+    <td class="n pt-bal ${b > 0 ? (k === 'c' ? 'pos' : 'neg') : ''}">${fmt(b)}</td>
     <td class="ac"><a class="mini" href="#/report/statement?acc=${a.id}">كشف حساب</a>
       <button class="mini wa" data-act="wa" data-id="${a.id}">واتساب</button>
       <a class="mini" href="#/vouchers?new=${k === 'c' ? 'receipt' : 'payment'}&acc=${a.id}">${k === 'c' ? 'قبض' : 'دفع'}</a>
@@ -1398,7 +1445,7 @@ V.parties = (id, q, view) => {
     <div class="tabs"><a href="#/parties?t=c" class="${k === 'c' ? 'on' : ''}">العملاء (${customers().length})</a><a href="#/parties?t=s" class="${k === 's' ? 'on' : ''}">الموردون (${suppliers().length})</a></div>
     <div class="card"><input class="search" id="q" placeholder="🔎 بحث بالاسم أو الهاتف" style="margin-bottom:10px">
     ${table(['الرمز', 'الاسم', 'الهاتف', k === 'c' ? 'الرصيد (لنا عليه)' : 'الرصيد (له علينا)', ''], rows,
-      `<tr><td colspan="3">الإجمالي</td><td class="n">${fmt(total)}</td><td></td></tr>`)}</div>`;
+      `<tr><td colspan="3">الإجمالي</td><td class="n">${fmt(total)}</td><td></td></tr>`, 'pt-tbl')}</div>`;
   $('#q', view).oninput = e => { const s = e.target.value.trim(); $$('tbody tr[data-name]', view).forEach(tr => (tr.style.display = tr.dataset.name.includes(s) ? '' : 'none')); };
   onAct(view, {
     add: () => partyForm(null, k),
@@ -1593,12 +1640,13 @@ V.debts = (id, q, view) => {
       </div></div>`;
   }).join('');
   const due = cnt(promiseDue);
+  const kOld = v => (oldOn() && v ? `<small class="muted cp-sub">بالقديم ${oldAmt(v)}</small>` : '');
   view.innerHTML = head('💳 الديون', `<button class="btn pri" data-act="add">➕ إضافة دين</button><a class="btn" href="#/report/custprofit">📈 أرباح الزباين</a><a class="btn" href="#/parties?t=c">👥 كل العملاء</a>`) + `
     <div class="kpis k2">
-      ${kpi('إجمالي الديون لنا', `${fmt(total)} <small>${C}</small>`, 'p')}
+      ${kpi('إجمالي الديون لنا', `${fmt(total)} <small>${C}</small>${kOld(total)}`, 'p')}
       ${kpi('عدد المديونين', all.length, 'g')}
       ${kpi('متأخر أكتر من ٣٠ يوم', `${fmt(r2(ages[1] + ages[2] + ages[3]))} <small>${C}</small>`, 'r')}
-      ${kpi('مقبوض من الزباين هالشهر', `${fmt(got)} <small>${C}</small>`, 'g')}
+      ${kpi('مقبوض من الزباين هالشهر', `${fmt(got)} <small>${C}</small>${kOld(got)}`, 'g')}
     </div>
     ${total ? `<div class="card"><h3>أعمار الديون</h3><div class="age-bar">${ages.map((v, i) => (v ? `<i class="b${i}" style="flex:${v}"></i>` : '')).join('')}</div>
       <div class="age-leg">${ages.map((v, i) => `<span><i class="b${i}"></i>${AGE_BUCKETS[i][2]}: <b>${fmt(v)}</b> <small class="muted">${Math.round(v / total * 100)}٪</small></span>`).join('')}</div></div>` : ''}
@@ -1860,6 +1908,8 @@ function itemForm(it, defGroup, after) {
       const aliases = String(d.aliases || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
       const aliasKeys = window.OrderPaste ? [...new Set(aliases.map(OrderPaste.keyOfText).filter(Boolean))] : [];
       const o = { code, barcodes, aliases, aliasKeys, variants, vcodes, group: d.group || null, name: d.name.trim(), unit: d.unit.trim(), minQty: num(d.minQty), buyPrice: num(d.buyPrice), sellPrice: num(d.sellPrice), consumerPrice: num(d.consumerPrice), openQty: num(d.openQty), openCost: num(d.openCost) };
+      // سعر الشراء: إذا كتبته إنت (مادة جديدة، أو غيّرته) ← حقيقي؛ وإذا ما لمسته بيضل متل ما كان
+      if (o.buyPrice && (!it || o.buyPrice !== num(it.buyPrice))) { o.buyOk = 1; o.autoBuy = 0; }
       fillPrices(o);
       if (priceBad(o.sellPrice, o.buyPrice)) { toast(priceBadMsg('', o.sellPrice, o.buyPrice), 1); return false; }
       if (it && num(it.sellPrice) !== o.sellPrice) o.sellAt = Date.now(); // وقت تعديل سعر المبيع (لتنبيه «السعر ما تعدّل» عند الزباين)
@@ -2483,6 +2533,7 @@ V.invoice = (id, q, view) => {
           buyPrice: 0, sellPrice: 0, consumerPrice: r2(num(d.consumerPrice) * R), openQty: 0, openCost: 0 };
         it[pk] = r2(num(d.price) * R);
         it[sideSale ? 'buyPrice' : 'sellPrice'] = r2(num(d.other) * R);
+        if (it.buyPrice) it.buyOk = 1;
         fillPrices(it);
         if (priceBad(it.sellPrice, it.buyPrice)) { toast(priceBadMsg('', it.sellPrice, it.buyPrice), 1); return false; }
         db.items.push(it); items.push(it); save();
@@ -3377,22 +3428,24 @@ V.report = (type, q, view) => {
       `<p class="${okk ? 'ok' : 'bad'}">${okk ? 'الميزان متوازن ✓' : 'الميزان غير متوازن!'}</p>`;
   }
 
-  const section = (rootId, RU, title) => {
+  // oc: عمود تالت بالعملة القديمة (قائمة الدخل إذا «العملة القديمة» شغّالة)
+  const section = (rootId, RU, title, oc) => {
+    const o = v => (oc ? `<td class="n muted">${oldAmt(v)}</td>` : '');
     const rows = treeOrder().filter(({ a }) => isUnder(a.id, rootId) && a.id !== rootId && r2(natural(a, RU[a.id]))).map(({ a, d }) =>
-      `<tr class="${isGroup(a) ? 'grp' : ''}"><td style="padding-inline-start:${10 + (d - 1) * 16}px">${esc(a.name)}</td><td class="n">${fmt(natural(a, RU[a.id]))}</td></tr>`).join('');
+      `<tr class="${isGroup(a) ? 'grp' : ''}"><td style="padding-inline-start:${10 + (d - 1) * 16}px">${esc(a.name)}</td><td class="n">${fmt(natural(a, RU[a.id]))}</td>${o(natural(a, RU[a.id]))}</tr>`).join('');
     const tot = natural(acc(rootId), RU[rootId]);
-    return { html: `<tr class="sec-title"><td colspan="2">${title}</td></tr>${rows}<tr class="grp"><td>إجمالي ${title}</td><td class="n">${fmt(tot)}</td></tr>`, tot };
+    return { html: `<tr class="sec-title"><td colspan="${oc ? 3 : 2}">${title}</td></tr>${rows}<tr class="grp"><td>إجمالي ${title}</td><td class="n">${fmt(tot)}</td>${o(tot)}</tr>`, tot };
   };
 
   if (type === 'income') {
     filters = [F.from, F.to];
     const RU = rollup(sums(from, to));
-    const rv = section('revenue', RU, 'الإيرادات'), ex = section('expenses', RU, 'المصاريف'), net = rv.tot - ex.tot;
+    const oc = oldOn(), rv = section('revenue', RU, 'الإيرادات', oc), ex = section('expenses', RU, 'المصاريف', oc), net = rv.tot - ex.tot;
     // تنبيه: شو ممكن يكبّر الربح على الفاضي
     const nAuto = db.items.filter(it => buyAuto(it)).length, nNeg = negItems().length;
     const warn = (nAuto ? `<a class="pw-warn" href="#/report/autobuy?from=${esc(from)}&to=${esc(to)}">⚠️ ${nAuto} مادة سعر شرائها مو حقيقي (انعبّى لحاله أو ناقص) — الربح ممكن يكون أكبر من الحقيقي ← <u>صلّحها</u></a>` : '')
       + (nNeg ? `<a class="pw-warn" href="#/items">⚠️ ${nNeg} مادة كميتها بالسالب (انباعت بلا شراء، كلفتها ناقصة) ← <u>🛒 شراء المواد السالبة</u></a>` : '');
-    body = warn + table(['البند', 'المبلغ'], rv.html + ex.html, `<tr><td>${net >= 0 ? 'صافي الربح' : 'صافي الخسارة'}</td><td class="n ${net < 0 ? 'neg' : 'pos'}">${fmt(Math.abs(net))}</td></tr>`);
+    body = warn + table(['البند', 'المبلغ', ...(oc ? ['بالقديم'] : [])], rv.html + ex.html, `<tr><td>${net >= 0 ? 'صافي الربح' : 'صافي الخسارة'}</td><td class="n ${net < 0 ? 'neg' : 'pos'}">${fmt(Math.abs(net))}</td>${oc ? `<td class="n ${net < 0 ? 'neg' : 'pos'}">${oldAmt(Math.abs(net))}</td>` : ''}</tr>`);
   }
 
   if (type === 'balance') {
@@ -3579,7 +3632,7 @@ V.report = (type, q, view) => {
       if (b <= 0) return toast('اكتب سعر الشراء', 1);
       if (priceBad(it.sellPrice, b)) return toast(priceBadMsg(it.name, it.sellPrice, b), 1);
       const old = num(it.buyPrice);
-      it.buyPrice = b; delete it.autoBuy;
+      it.buyPrice = b; delete it.autoBuy; it.buyOk = 1;
       // فواتير «شراء المواد السالبة» انعملت بالسعر القديم ← منعدّلها كمان
       let n = 0;
       db.invoices.filter(i => i.early && i.type === 'purchase' && (i.cur || 'base') === 'base').forEach(i => i.lines.forEach(l => { if (l.item === id && num(l.price) === old) { l.price = b; n++; } }));

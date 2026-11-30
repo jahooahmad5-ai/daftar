@@ -38,6 +38,13 @@ module.exports = [
       const t = await p.text();
       assert.match(t, /إجمالي الديون لنا 5,000/);
       assert.match(t, /عدد المديونين 2/);
+      // المبالغ بالعملة القديمة تحت الإجمالي
+      await p.evaluate(() => { db.settings.showOld = '1'; db.settings.oldFactor = '100'; });
+      await p.go('#/'); await p.go('#/debts');
+      assert.match(await p.text('.kpi.p'), /5,000.*بالقديم 500,000/);
+      await p.evaluate(() => { db.settings.showOld = ''; });
+      await p.go('#/'); await p.go('#/debts');
+      assert.doesNotMatch(await p.text('.kpi.p'), /بالقديم/);
       assert.match(t, /أحمد/); assert.match(t, /سمير/); assert.doesNotMatch(t, /خالد/);
       assert.match(t, /سمير.*ما دفع ولا مرة/);
       // فلتر «أكتر من ٣٠ يوم»
@@ -199,6 +206,20 @@ module.exports = [
       await p.go('#/debts');
       assert.doesNotMatch(await p.text(), /إجمالي الديون/);
       assert.strictEqual(await p.evaluate(() => location.hash), '#/');
+    },
+  },
+  {
+    name: 'العملاء عالموبايل: زر «تعديل» ظاهر جوّا الشاشة (ما بيطلع برّا الجدول) وبيفتح النافذة',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER });
+      await setup(p);
+      await p.go('#/parties?t=c');
+      const box = await p.locator('tr[data-name^="أحمد"] [data-act=edit]').boundingBox();
+      assert.ok(box && box.x >= 0 && box.x + box.width <= 390, 'زر التعديل لازم يكون جوّا عرض الشاشة: ' + JSON.stringify(box));
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'ما في سحب لجنب');
+      if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT, fullPage: true });
+      await p.click('tr[data-name^="أحمد"] [data-act=edit]'); await p.waitForTimeout(200);
+      assert.strictEqual(await p.inputValue('#dlg [name=name]'), 'أحمد');
     },
   },
 ];
