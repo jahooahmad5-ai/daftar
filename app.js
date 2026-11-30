@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.34';
+const APP_VERSION = '7.35';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -199,13 +199,15 @@ function fillPrices(it, salePrice) {
   let ch = false;
   if (isSeller()) return ch; // المندوب ما بيعدّل بطاقات المواد
   if (!num(it.sellPrice) && num(salePrice) > 0) { it.sellPrice = r2(num(salePrice)); ch = true; }
-  if (!num(it.buyPrice) && num(it.sellPrice) > 0) { it.buyPrice = r2(num(it.sellPrice) * AUTO_BUY); it.autoBuy = it.buyPrice; ch = true; }
+  if (!num(it.buyPrice) && num(it.sellPrice) > 0) { it.buyPrice = r2(num(it.sellPrice) * AUTO_BUY); it.autoBuy = it.buyPrice; it.buyOk = 0; ch = true; }
   return ch;
 }
 // سعر شراء مو حقيقي: انعبّى لحاله (المبيع − 20٪) وما حدا عدّله، أو ما في سعر شراء أبداً
+// buyOk: إنت أكّدته (من 💾 أو كتبته ببطاقة المادة) ← حقيقي حتى لو طلع بالصدفة = المبيع − 20٪
 const buyAuto = it => {
   const b = num(it.buyPrice), sp = num(it.sellPrice);
   if (!b) return 'none';
+  if (it.buyOk) return '';
   if ((num(it.autoBuy) && num(it.autoBuy) === b) || (sp > 0 && b === r2(sp * AUTO_BUY))) return 'auto';
   return '';
 };
@@ -1906,6 +1908,8 @@ function itemForm(it, defGroup, after) {
       const aliases = String(d.aliases || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
       const aliasKeys = window.OrderPaste ? [...new Set(aliases.map(OrderPaste.keyOfText).filter(Boolean))] : [];
       const o = { code, barcodes, aliases, aliasKeys, variants, vcodes, group: d.group || null, name: d.name.trim(), unit: d.unit.trim(), minQty: num(d.minQty), buyPrice: num(d.buyPrice), sellPrice: num(d.sellPrice), consumerPrice: num(d.consumerPrice), openQty: num(d.openQty), openCost: num(d.openCost) };
+      // سعر الشراء: إذا كتبته إنت (مادة جديدة، أو غيّرته) ← حقيقي؛ وإذا ما لمسته بيضل متل ما كان
+      if (o.buyPrice && (!it || o.buyPrice !== num(it.buyPrice))) { o.buyOk = 1; o.autoBuy = 0; }
       fillPrices(o);
       if (priceBad(o.sellPrice, o.buyPrice)) { toast(priceBadMsg('', o.sellPrice, o.buyPrice), 1); return false; }
       if (it && num(it.sellPrice) !== o.sellPrice) o.sellAt = Date.now(); // وقت تعديل سعر المبيع (لتنبيه «السعر ما تعدّل» عند الزباين)
@@ -2529,6 +2533,7 @@ V.invoice = (id, q, view) => {
           buyPrice: 0, sellPrice: 0, consumerPrice: r2(num(d.consumerPrice) * R), openQty: 0, openCost: 0 };
         it[pk] = r2(num(d.price) * R);
         it[sideSale ? 'buyPrice' : 'sellPrice'] = r2(num(d.other) * R);
+        if (it.buyPrice) it.buyOk = 1;
         fillPrices(it);
         if (priceBad(it.sellPrice, it.buyPrice)) { toast(priceBadMsg('', it.sellPrice, it.buyPrice), 1); return false; }
         db.items.push(it); items.push(it); save();
@@ -3627,7 +3632,7 @@ V.report = (type, q, view) => {
       if (b <= 0) return toast('اكتب سعر الشراء', 1);
       if (priceBad(it.sellPrice, b)) return toast(priceBadMsg(it.name, it.sellPrice, b), 1);
       const old = num(it.buyPrice);
-      it.buyPrice = b; delete it.autoBuy;
+      it.buyPrice = b; delete it.autoBuy; it.buyOk = 1;
       // فواتير «شراء المواد السالبة» انعملت بالسعر القديم ← منعدّلها كمان
       let n = 0;
       db.invoices.filter(i => i.early && i.type === 'purchase' && (i.cur || 'base') === 'base').forEach(i => i.lines.forEach(l => { if (l.item === id && num(l.price) === old) { l.price = b; n++; } }));

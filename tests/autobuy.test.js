@@ -47,6 +47,20 @@ module.exports = [
       // فرق أكتر من 20٪ ممنوع متل بطاقة المادة
       await p.fill('[data-buy=h8]', '100'); await p.click('[data-act=fixbuy][data-id=h8]'); await p.waitForTimeout(300);
       assert.strictEqual(await p.evaluate(() => db.items.find(i => i.id === 'h8').buyPrice), 400);
+      // سعره الحقيقي فعلاً 400 (= المبيع − 20٪ بالصدفة): 💾 بنفس السعر لازم يشيله من التنبيه وما يرجع
+      await p.fill('[data-buy=h8]', '400'); await p.click('[data-act=fixbuy][data-id=h8]'); await p.waitForTimeout(400);
+      assert.strictEqual(await p.evaluate(() => buyAuto(db.items.find(i => i.id === 'h8'))), '');
+      assert.doesNotMatch(await p.text('#rep'), /رز/);
+      // ببطاقة المادة: سعر شراء جديد = المبيع − 20٪ بالضبط ← حقيقي (كتبته إنت)
+      const k = await p.evaluate(() => { const it = { id: 'nw', code: '9', name: 'برغل', sellPrice: 1000, buyPrice: 0 }; db.items.push(it); fillPrices(it); const a = buyAuto(it); return a; });
+      assert.strictEqual(k, 'auto');
+      await p.go('#/items'); await p.evaluate(() => itemForm(db.items.find(i => i.id === 'nw'))); await p.waitForTimeout(200);
+      await p.fill('#dlg [name=buyPrice]', '800'); await p.fill('#dlg [name=buyPrice]', '850'); await p.click('#dlg footer .btn.pri'); await p.waitForTimeout(300);
+      assert.strictEqual(await p.evaluate(() => buyAuto(db.items.find(i => i.id === 'nw'))), '');
+      // مسحت سعر الشراء ← بينعبّى لحاله وبيرجع التنبيه
+      await p.evaluate(() => itemForm(db.items.find(i => i.id === 'nw'))); await p.waitForTimeout(200);
+      await p.fill('#dlg [name=buyPrice]', ''); await p.click('#dlg footer .btn.pri'); await p.waitForTimeout(300);
+      assert.strictEqual(await p.evaluate(() => buyAuto(db.items.find(i => i.id === 'nw'))), 'auto');
       assert.deepStrictEqual(p.errors, []);
     },
   },
