@@ -85,4 +85,37 @@ module.exports = [
       assert.deepStrictEqual(p.errors, []);
     },
   },
+  {
+    name: 'الأرباح اليومية لمندوب: فواتيره بس، ناقص مصاريفه (من صندوقه أو باسمه) وعجز جرد سيارته، بلا المصاريف العامة',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER });
+      await p.evaluate(() => {
+        db.items.push({ id: 'te', name: 'شاي', sellPrice: 100, buyPrice: 80, buyOk: 1, openQty: 100, openCost: 80 });
+        ensureWalkin(); ensureRepBox('محمد صعوبي'); ensureRepBox('علي');
+        const box = n => db.accounts.find(a => a.repBox === n).id;
+        const inv = (id, rep, qty) => db.invoices.push({ id, type: 'sale', no: id, date: today(), pay: 'cash', cashAcc: box(rep), party: 'walkin', cur: 'base', rate: '', lines: [{ item: 'te', qty, price: 100 }], discount: 0, created: 1, rep });
+        inv('m1', 'محمد صعوبي', 10); inv('m2', 'محمد صعوبي', 5); inv('a1', 'علي', 20);
+        db.invoices.push({ id: 'o1', type: 'sale', no: 'o1', date: today(), pay: 'cash', cashAcc: 'cash', party: 'walkin', cur: 'base', rate: '', lines: [{ item: 'te', qty: 7, price: 100 }], discount: 0, created: 1 });
+        const vo = (id, cashAcc, amount, note) => db.vouchers.push({ id, type: 'payment', no: id, date: today(), acc: 'general', cashAcc, amount, cur: 'base', rate: '', note });
+        vo('v1', box('محمد صعوبي'), 30, 'بنزين'); vo('v2', 'cash', 20, 'أكل محمد صعوبي'); vo('v3', 'cash', 500, 'إيجار'); vo('v4', box('علي'), 40, 'بنزين');
+        db.settings.cars = { 'محمد صعوبي': { since: 0 } };
+        db.transfers.push({ id: 't1', no: 't1', date: today(), created: 2, from: 'car:محمد صعوبي', to: 'loss', lines: [{ item: 'te', qty: 2 }], note: 'نقص بجرد السيارة' });
+        db.transfers.push({ id: 't0', no: 't0', date: today(), created: 1, from: 'shop', to: 'car:محمد صعوبي', lines: [{ item: 'te', qty: 30 }] });
+        save();
+      });
+      const T = await p.evaluate(() => dayProfit(today(), today(), 'محمد صعوبي').T);
+      // 15 قطعة: مبيع 1500، كلفة 1200 ← 300؛ مصاريفه 30 + 20؛ عجز 2 × 80 = 160 ← 300 − 50 − 160 = 90
+      assert.deepStrictEqual([T.sales, T.cogs, T.gross, T.exp, T.loss, T.net], [1500, 1200, 300, 50, 160, 90]);
+      const all = await p.evaluate(() => { const P = dayProfit(today()), RU = rollup(sums(today(), today())); return [P.T.net, r2(natural(acc('revenue'), RU.revenue) - natural(acc('expenses'), RU.expenses))]; });
+      assert.strictEqual(all[0], all[1], 'الكل لازم يضل يطابق قائمة الدخل');
+      await p.go('#/report/dayprofit?rep=' + encodeURIComponent('محمد صعوبي'));
+      const t = await p.text('#rep');
+      assert.match(t, /عجز جرد السيارة \(خسارة\) -160/);
+      assert.match(t, /صافي الربح من محمد صعوبي 90/);
+      assert.match(t, /مصاريفه .*بنزين 30 .*أكل محمد صعوبي 20/);
+      assert.doesNotMatch(t, /رقم v3|رقم v4/);
+      assert.doesNotMatch(t, /\bo1\b|\ba1\b/);
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
 ];

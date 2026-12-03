@@ -23,26 +23,43 @@ function custProfit(from, to) {
 /* الأرباح اليومية — من القيود نفسها، فبتطابق قائمة الدخل بالقرش:
    المبيعات (ناقص المرتجع والحسم) − كلفة البضاعة = مجمل الربح، وبعدين ناقص المصاريف وزايد الإيرادات التانية = صافي الربح.
    القطع يلي انباعت أكتر من الموجود (نسيت فاتورة شراء) كلفتها من سعر الشراء بالبطاقة (شوف engine). */
-function dayProfit(from, to = from) {
-  const E = engine(), days = {}, rows = [], exp = {};
+function dayProfit(from, to = from, rep = '') {
+  const E = engine(), days = {}, rows = [], exp = {}, repExp = [];
   const D = d => days[d] || (days[d] = { sales: 0, cogs: 0, other: 0, exp: 0 });
-  const T = { sale: 0, ret: 0, nSale: 0, sales: 0, cogs: 0, adj: 0, other: 0, exp: 0 };
+  const T = { sale: 0, ret: 0, nSale: 0, sales: 0, cogs: 0, adj: 0, loss: 0, other: 0, exp: 0 };
   const IV = new Map(db.invoices.map(i => [i.id, i]));
+  // مندوب لحاله: فواتيره، وعجز جرد سيارته (خسارة)، ومصاريفه: سند دفع من صندوقه أو مكتوب فيه اسمه
+  const box = rep ? db.accounts.find(a => a.repBox === rep) : null;
+  const TR = rep ? new Map((db.transfers || []).map(t => [t.id, t])) : null;
+  const VO = rep ? new Map(db.vouchers.map(v => [v.id, v])) : null;
+  const mine = e => (box && e.lines.some(l => l.acc === box.id)) || String(e.desc || '').includes(rep) || (e.src === 'voucher' && (VO.get(e.ref) || {}).rep === rep);
   for (const e of E.entries) {
     if (e.date < from) continue;
     if (e.date > to) break;
+    const inv = e.src === 'invoice' ? IV.get(e.ref) : null;
+    // with rep: invoice → his only; transfer → only a loss from his car; anything else → expense lines only
+    let part = 'all';
+    if (rep) {
+      if (e.src === 'invoice') { if (!inv || inv.rep !== rep) continue; }
+      else if (e.src === 'transfer') { const t = TR.get(e.ref); if (!t || t.from !== carKey(rep)) continue; part = 'loss'; }
+      else { if (!mine(e)) continue; part = 'exp'; }
+    }
     let sl = 0, cg = 0, ot = 0, ex = 0;
     for (const l of e.lines) {
       const v = num(l.dr) - num(l.cr);
+      if (part === 'exp') { if (isUnder(l.acc, 'expenses') && !isUnder(l.acc, 'cogs')) { ex += v; exp[l.acc] = (exp[l.acc] || 0) + v; } continue; }
       if (isUnder(l.acc, 'sales')) sl -= v;
       else if (isUnder(l.acc, 'revenue')) ot -= v;
       else if (isUnder(l.acc, 'cogs')) cg += v;
       else if (isUnder(l.acc, 'expenses')) { ex += v; exp[l.acc] = (exp[l.acc] || 0) + v; }
     }
     if (!sl && !cg && !ot && !ex) continue;
-    const d = D(e.date); d.sales += sl; d.cogs += cg; d.other += ot; d.exp += ex;
+    const d = D(e.date);
+    // عجز السيارة لمندوب: بينطرح مع مصاريفه (مش من ربح البضاعة)
+    if (part === 'loss') { d.exp += cg; T.loss += cg; continue; }
+    d.sales += sl; d.cogs += cg; d.other += ot; d.exp += ex;
     T.sales += sl; T.cogs += cg; T.other += ot; T.exp += ex;
-    const inv = e.src === 'invoice' ? IV.get(e.ref) : null;
+    if (rep && ex) repExp.push({ date: e.date, desc: e.desc, amt: r2(ex) });
     if (inv && (inv.type === 'sale' || inv.type === 'saleReturn')) {
       if (inv.type === 'sale') { T.sale += sl; T.nSale++; } else T.ret -= sl;
       rows.push({ inv, sales: r2(sl), cost: r2(cg), profit: r2(sl - cg) });
@@ -51,15 +68,15 @@ function dayProfit(from, to = from) {
   // القطع يلي ما كان إلها شراء
   const est = {};
   for (const m of E.moves) {
-    if (!m.est || m.kind !== 'sale' || m.date < from || m.date > to) continue;
+    if (!m.est || m.kind !== 'sale' || m.date < from || m.date > to || (rep && (IV.get(m.ref) || {}).rep !== rep)) continue;
     const x = est[m.item] || (est[m.item] = { qty: 0, cost: 0, price: m.estPrice });
     x.qty += m.est; x.cost += m.est * m.estPrice; x.price = m.estPrice;
   }
   const R = o => { for (const k in o) if (typeof o[k] === 'number') o[k] = r2(o[k]); return o; };
   R(T); Object.values(days).forEach(R);
-  T.gross = r2(T.sales - T.cogs); T.net = r2(T.gross + T.other - T.exp);
+  T.gross = r2(T.sales - T.cogs); T.net = r2(T.gross + T.other - T.exp - T.loss);
   return {
-    T, days, rows, exp: Object.entries(exp).map(([id, v]) => ({ id, name: accName(id), amt: r2(v) })).filter(x => x.amt),
+    T, days, rows, repExp, box, exp: Object.entries(exp).map(([id, v]) => ({ id, name: accName(id), amt: r2(v) })).filter(x => x.amt),
     est: Object.entries(est).map(([id, x]) => { const it = db.items.find(i => i.id === id) || { name: '؟' }; return { id, it, qty: r2(x.qty), price: r2(x.price), cost: r2(x.cost), auto: buyAuto(it) }; }),
   };
 }
@@ -324,10 +341,13 @@ V.report = (type, q, view) => {
 
   if (type === 'dayprofit') {
     const day = okDate(q.day) ? q.day : today();
-    filters = [{ k: 'day', l: 'اليوم', t: 'date' }]; vals.day = day;
-    const P = dayProfit(day), T = P.T, C = esc(cur()), oc = oldOn();
+    const reps = [...new Set(db.invoices.map(i => i.rep).filter(Boolean).concat(db.accounts.filter(a => a.repBox).map(a => a.repBox), carNames()))].sort();
+    const rf = reps.includes(q.rep) ? q.rep : '';
+    filters = [{ k: 'day', l: 'اليوم', t: 'date' }, ...(reps.length ? [{ k: 'rep', l: 'المندوب', t: 'select', opts: [['', 'الكل (كل الشغل)'], ...reps.map(r => [r, '🧑‍💼 ' + r])] }] : [])];
+    vals.day = day; vals.rep = rf;
+    const P = dayProfit(day, day, rf), T = P.T, C = esc(cur()), oc = oldOn();
     const shift = (d0, n) => { const d = new Date(d0 + 'T12:00'); d.setDate(d.getDate() + n); return isoLocal(d); };
-    const link = d => `#/report/dayprofit?day=${d}`;
+    const link = d => `#/report/dayprofit?day=${d}${rf ? '&rep=' + encodeURIComponent(rf) : ''}`;
     const dName = d => new Date(d + 'T12:00').toLocaleDateString('ar', { weekday: 'long' });
     const cls = v => (v < 0 ? 'neg' : 'pos');
     const o = v => (oc ? `<small class="muted dp-old">بالقديم ${oldAmt(v)}</small>` : '');
@@ -341,14 +361,15 @@ V.report = (type, q, view) => {
         ${bad.length ? `<a href="#/report/autobuy?from=${esc(day)}&to=${esc(day)}">✏️ <u>اكتب سعر الشراء الحقيقي لـ ${bad.length} مادة</u> حتى يطلع الربح دقيق</a><br>` : ''}
         ${nNeg ? '<a href="#/invoice/new?type=purchase&neg=1">🛒 <u>نزّل فاتورة الشراء يلي نسيتها</u> (شراء المواد السالبة)</a>' : ''}</div>`;
     // آخر 7 أيام لحد هاليوم
-    const W = dayProfit(shift(day, -6), day).days;
+    const W = dayProfit(shift(day, -6), day, rf).days;
     const week = Array.from({ length: 7 }, (_, i) => shift(day, i - 6)).reverse().map(d => {
       const x = W[d] || { sales: 0, cogs: 0, other: 0, exp: 0 }, g = r2(x.sales - x.cogs), n = r2(g + x.other - x.exp);
       return `<tr data-act="day" data-id="${d}" class="${d === day ? 'on' : ''}"><td>${esc(dName(d))} <small class="muted">${esc(d)}</small></td><td class="n">${fmt(x.sales)}</td><td class="n ${cls(g)}">${fmt(g)}</td><td class="n ${cls(n)}"><b>${fmt(n)}</b></td>${oCol(n)}</tr>`;
     }).join('');
     const line = (l, v, c = '') => `<tr class="${c}"><td>${l}</td><td class="n">${fmt(v)}</td>${oCol(v)}</tr>`;
     body = `<div class="day-nav"><a class="btn" href="${link(shift(day, -1))}">→ اليوم السابق</a><b>${esc(dName(day))} ${esc(day)}${day === today() ? ' (اليوم)' : ''}</b>${day < today() ? `<a class="btn" href="${link(shift(day, 1))}">اليوم التالي ←</a>` : '<span></span>'}</div>` +
-      (!P.rows.length && !T.exp && !T.other ? '<p class="muted" style="text-align:center;padding:20px">ما في مبيعات ولا مصاريف بهاليوم.</p>' : acc100 + `
+      (rf ? `<p class="muted dp-rep">🧑‍💼 <b>${esc(rf)}</b> لحاله: ربح فواتيره، ناقص <b>عجز جرد سيارته</b> (إذا انحسب خسارة)، وناقص <b>مصاريفه</b> = سندات الدفع من صندوقه${P.box ? '' : ' (ما إله صندوق)'} أو يلي مكتوب فيها اسمه «${esc(rf)}». المصاريف العامة (إيجار، كهربا…) ما بتنطرح.</p>` : '') +
+      (!P.rows.length && !T.exp && !T.other && !T.loss ? '<p class="muted" style="text-align:center;padding:20px">ما في مبيعات ولا مصاريف بهاليوم.</p>' : acc100 + `
       <div class="kpis k2">
         ${kpi('صافي المبيعات (' + C + ')', fmt(T.sales) + o(T.sales), 'p')}
         ${kpi('كلفة البضاعة', fmt(T.cogs) + o(T.cogs), 'g')}
@@ -362,9 +383,11 @@ V.report = (type, q, view) => {
         line('ناقص: كلفة البضاعة المباعة', -r2(T.cogs - T.adj)) +
         (T.adj ? line('ناقص: عجز بضاعة / فرق مرتجع شراء / قيود', -T.adj) : '') +
         line('ربح البضاعة', T.gross, 'grp') +
+        (T.loss ? line('ناقص: عجز جرد السيارة (خسارة)', -T.loss) : '') +
         P.exp.map(x => line('ناقص: ' + esc(x.name), -x.amt)).join('') +
         (T.other ? line('زايد: إيرادات تانية', T.other) : ''),
-        `<tr><td>${T.net >= 0 ? 'صافي الربح' : 'صافي الخسارة'}</td><td class="n ${cls(T.net)}">${fmt(Math.abs(T.net))}</td>${oc ? `<td class="n ${cls(T.net)}">${oldAmt(Math.abs(T.net))}</td>` : ''}</tr>`)}
+        `<tr><td>${T.net >= 0 ? 'صافي الربح' : 'صافي الخسارة'}${rf ? ' من ' + esc(rf) : ''}</td><td class="n ${cls(T.net)}">${fmt(Math.abs(T.net))}</td>${oc ? `<td class="n ${cls(T.net)}">${oldAmt(Math.abs(T.net))}</td>` : ''}</tr>`)}
+      ${rf && P.repExp.length ? `<h3>💸 مصاريفه</h3>` + table(['البيان', 'المبلغ'], P.repExp.map(x => `<tr><td>${esc(x.desc)}</td><td class="n">${fmt(x.amt)}</td></tr>`).join('')) : ''}
       ${P.rows.length ? `<h3>الفواتير</h3>` + table(['الفاتورة', 'الزبون', 'المبلغ', 'الكلفة', 'الربح', 'النسبة'], P.rows.map(r => r.inv
         ? `<tr data-act="inv" data-id="${esc(r.inv.id)}"><td>${r.inv.type === 'saleReturn' ? '↩️ مرتجع ' : ''}${esc(r.inv.no)}${r.inv.rep ? `<br><small class="badge rep">مندوب: ${esc(r.inv.rep)}</small>` : ''}</td><td>${esc(accName(r.inv.party) || (r.inv.pay === 'cash' ? 'نقدي' : '—'))}</td><td class="n">${fmt(r.sales)}</td><td class="n">${fmt(r.cost)}</td><td class="n ${cls(r.profit)}">${fmt(r.profit)}</td><td class="n">${r.sales ? `<span dir="ltr">${fmt(r.profit / r.sales * 100)}%</span>` : ''}</td></tr>`
         : `<tr><td colspan="2">${esc(r.desc)}</td><td class="n">${r.sales ? fmt(r.sales) : ''}</td><td class="n">${fmt(r.cost)}</td><td class="n ${cls(r.profit)}">${fmt(r.profit)}</td><td></td></tr>`).join(''),
