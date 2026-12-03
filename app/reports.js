@@ -73,6 +73,7 @@ const REPORTS = {
   itemcard: { t: 'بطاقة مادة', d: 'كل حركات مادة معيّنة دخولاً وخروجاً' },
   autobuy: { t: 'مواد سعر شرائها مو حقيقي', d: 'المواد اللي سعر شرائها انعبّى لحاله (المبيع − 20٪) أو ما إلها سعر شراء — صلّحها من هون حتى يطلع الربح صح' },
   itemprofit: { t: 'أرباح المواد', d: 'المبيعات والكلفة والربح لكل مادة خلال فترة' },
+  soldby: { t: 'قديش انباع (مواد ومجموعات)', d: 'قديش انباع من كل مجموعة ومن كل مادة (كم قطعة وبكم وقديش ربح) بأي فترة — للكل أو لمندوب لحاله' },
   daysales: { t: 'مبيعات المواد باليوم', d: 'قديش انباع من كل مادة بيوم معيّن — للكل أو لمندوب لحاله' },
   custprofit: { t: 'أرباح الزباين', d: 'مين الأكثر ربحاً ومين الأكثر سحب بضاعة — ومين بيسحب كتير بربح قليل' },
   parties: { t: 'أرصدة العملاء والموردين', d: 'من له ومن عليه بتاريخ معيّن' },
@@ -236,6 +237,61 @@ V.report = (type, q, view) => {
         `<tr><td colspan="3">مبيعات هالمواد بالفترة ${fmt(T.val)} — ربحها المحسوب ${fmt(T.val - T.cost)}</td></tr>`) : '');
   }
 
+  if (type === 'soldby') {
+    // الفترة: افتراضياً اليوم
+    const f0 = okDate(q.from) ? q.from : today(), t0 = okDate(q.to) ? q.to : today();
+    const reps = [...new Set(db.invoices.map(i => i.rep).filter(Boolean))].sort();
+    const rf = q.rep === '-' || reps.includes(q.rep) ? q.rep : '';
+    const gf = q.g === 'none' || grp(q.g) ? q.g : '';
+    const itf = db.items.find(i => i.id === q.item) ? q.item : '';
+    filters = [F.from, F.to,
+      ...(reps.length ? [{ k: 'rep', l: 'مين باع', t: 'select', opts: [['', 'الكل'], ['-', 'من موبايلي'], ...reps.map(r => [r, '🧑‍💼 ' + r])] }] : []),
+      { k: 'g', l: 'المجموعة', t: 'select', opts: [['', '📂 كل المجموعات'], ...grpOpts().slice(1), ['none', '— مواد بدون مجموعة —']] },
+      { k: 'item', l: 'المادة', t: 'select', opts: [['', '📦 كل المواد'], ...[...db.items].sort(byCode).map(i => [i.id, (i.code ? i.code + ' - ' : '') + i.name])] }];
+    Object.assign(vals, { from: f0, to: t0, rep: rf, g: gf, item: itf });
+    const gIds = gf && gf !== 'none' ? new Set(grpDesc(gf)) : null;
+    const inScope = it => (itf ? it.id === itf : gf === 'none' ? !it.group || !grp(it.group) : !gIds || gIds.has(it.group));
+    const ivs = new Map(db.invoices.filter(i => i.date >= f0 && i.date <= t0 && (i.type === 'sale' || i.type === 'saleReturn') && (!rf || (rf === '-' ? !i.rep : i.rep === rf))).map(i => [i.id, i]));
+    const IT = new Map(db.items.map(i => [i.id, i]));
+    // المجموعة يلي بتنعرض: الفرعية المباشرة تحت المجموعة المختارة (أو الرئيسية إذا ما اخترت)
+    const top = it => {
+      let g = grp(it.group); if (!g) return gf && gf !== 'none' ? gf : 'none';
+      const stop = gf && gf !== 'none' ? gf : null;
+      while (g && (g.parent || null) !== stop && g.id !== stop) g = grp(g.parent);
+      return g ? g.id : 'none';
+    };
+    const items = {}, groups = {}, lines = [];
+    for (const m of engine().moves) {
+      if (!ivs.has(m.ref) || (m.kind !== 'sale' && m.kind !== 'saleReturn')) continue;
+      const it = IT.get(m.item); if (!it || !inScope(it)) continue;
+      const sg = m.kind === 'sale' ? 1 : -1, qn = m.out || m.in;
+      const a = items[m.item] || (items[m.item] = { it, sold: 0, ret: 0, val: 0, cost: 0 });
+      if (sg > 0) a.sold += qn; else a.ret += qn;
+      a.val += sg * m.val; a.cost += sg * m.cost;
+      const gk = top(it), G = groups[gk] || (groups[gk] = { id: gk, qty: 0, val: 0, cost: 0, n: new Set() });
+      G.qty += sg * qn; G.val += sg * m.val; G.cost += sg * m.cost; G.n.add(m.item);
+      if (itf) lines.push({ m, inv: ivs.get(m.ref), sg, qn });
+    }
+    const L = Object.values(items).map(a => ({ ...a, qty: r2(a.sold - a.ret), val: r2(a.val), profit: r2(a.val - a.cost) })).sort((x, y) => y.qty - x.qty || y.val - x.val);
+    const T = L.reduce((t, x) => ({ qty: t.qty + x.qty, val: t.val + x.val, profit: t.profit + x.profit }), { qty: 0, val: 0, profit: 0 });
+    const C = esc(cur()), cls = v => (v < 0 ? 'neg' : 'pos');
+    const qs = o => '#/report/soldby?' + new URLSearchParams(Object.entries({ from: f0, to: t0, rep: rf, g: gf, item: itf, ...o }).filter(([, v]) => v)).toString();
+    const d0 = new Date(today() + 'T12:00'), wk = new Date(d0); wk.setDate(wk.getDate() - ((wk.getDay() + 1) % 7)); // الأسبوع من السبت
+    const quick = [['اليوم', today(), today()], ['مبارح', daysAgo(1), daysAgo(1)], ['هالأسبوع', isoLocal(wk), today()], ['هالشهر', today().slice(0, 8) + '01', today()], ['آخر 30 يوم', daysAgo(29), today()]];
+    const unit = it => (it.unit ? ` <small class="muted">${esc(it.unit)}</small>` : '');
+    const scope = itf ? esc(IT.get(itf).name) : gf === 'none' ? 'مواد بدون مجموعة' : gf ? esc(grp(gf).name) : '';
+    body = `<div class="sb-quick">${quick.map(([l, a, b]) => `<a class="btn${f0 === a && t0 === b ? ' pri' : ''}" href="${qs({ from: a, to: b })}">${l}</a>`).join('')}</div>` +
+      `<p class="muted sb-scope">من ${esc(f0)} لـ ${esc(t0)}${rf ? ` — ${rf === '-' ? 'من موبايلي' : '🧑‍💼 ' + esc(rf)}` : ''}${scope ? ` — <b>${scope}</b> <a href="${qs({ g: '', item: '' })}">✕</a>` : ''}</p>` +
+      (!L.length ? '<p class="muted" style="text-align:center;padding:20px">ما انباع شي بهالفترة.</p>' : `
+      <div class="kpis k3">${kpi('عدد القطع', fmt(r2(T.qty)), 'g')}${kpi('المبيعات (' + C + ')', fmt(r2(T.val)), 'p')}${kpi('الربح', `<span class="${cls(T.profit)}">${fmt(r2(T.profit))}</span>`, 'a')}</div>` +
+      (!itf && Object.keys(groups).length > 1 || (!itf && !gf) ? `<h3>📂 حسب المجموعة</h3>` + table(['المجموعة', 'القطع', 'المبلغ', 'الربح'],
+        Object.values(groups).sort((x, y) => y.qty - x.qty).map(G => `<tr${G.id !== gf ? ` data-act="sbg" data-id="${esc(G.id)}"` : ''}><td><b>${G.id === 'none' ? '— بدون مجموعة —' : esc(grp(G.id).name)}</b> <small class="muted">(${G.n.size} مادة)</small></td><td class="n"><b>${fmt(r2(G.qty))}</b></td><td class="n">${fmt(r2(G.val))}</td><td class="n ${cls(G.val - G.cost)}">${fmt(r2(G.val - G.cost))}</td></tr>`).join(''), '', 'sb-tbl') : '') +
+      (itf ? '' : `<h3>📦 حسب المادة</h3>` + table(['المادة', 'القطع', 'المبلغ', 'الربح'], L.map(x => `<tr data-act="sbi" data-id="${esc(x.it.id)}"><td><b>${esc(x.it.name)}</b>${unit(x.it)}</td>
+        <td class="n"><b>${fmt(x.qty)}</b>${x.ret ? `<small class="muted ds-ret">مرتجع ${fmt(x.ret)}</small>` : ''}</td><td class="n">${fmt(x.val)}</td><td class="n ${cls(x.profit)}">${fmt(x.profit)}</td></tr>`).join(''),
+        `<tr><td>المجموع (${L.length} مادة)</td><td class="n">${fmt(r2(T.qty))}</td><td class="n">${fmt(r2(T.val))}</td><td class="n">${fmt(r2(T.profit))}</td></tr>`, 'sb-tbl')) +
+      (itf ? `<h3>🧾 الفواتير</h3>` + table(['التاريخ', 'الفاتورة', 'الزبون', 'الكمية', 'السعر', 'المبلغ'], lines.map(({ m, inv, sg, qn }) => `<tr data-act="inv" data-id="${esc(inv.id)}"><td class="n">${esc(inv.date)}</td><td>${sg < 0 ? '↩️ مرتجع ' : ''}${esc(inv.no)}${inv.rep ? `<br><small class="badge rep">مندوب: ${esc(inv.rep)}</small>` : ''}</td><td>${esc(accName(inv.party) || '—')}</td><td class="n"><b>${fmt(sg * qn)}</b></td><td class="n">${fmt(m.price)}</td><td class="n">${fmt(sg * m.val)}</td></tr>`).join(''), '', 'sb-tbl') : ''));
+  }
+
   if (type === 'daysales') {
     const day = okDate(q.day) ? q.day : today();
     const reps = [...new Set(db.invoices.map(i => i.rep).filter(Boolean))].sort();
@@ -382,9 +438,11 @@ V.report = (type, q, view) => {
     $$('select', flt).forEach(s => (s.onchange = () => flt.requestSubmit()));
   }
   onAct(view, {
-    print: () => printDoc(`<h3 class="ptitle">${R.t}</h3><div class="pmeta">${filters.some(f => f.k === 'from') ? `<span>من ${esc(from)}</span>` : ''}${filters.some(f => f.k === 'to') ? `<span>إلى ${esc(to)}</span>` : ''}</div>` + $('#rep', view).innerHTML),
+    print: () => printDoc(`<h3 class="ptitle">${R.t}</h3><div class="pmeta">${filters.some(f => f.k === 'from') ? `<span>من ${esc(vals.from)}</span>` : ''}${filters.some(f => f.k === 'to') ? `<span>إلى ${esc(vals.to)}</span>` : ''}</div>` + $('#rep', view).innerHTML),
     inv: id => go('#/invoice/' + id),
     day: d => go('#/report/dayprofit?day=' + d),
+    sbg: id => { const p = new URLSearchParams(location.hash.split('?')[1] || ''); p.set('g', id); p.delete('item'); go('#/report/soldby?' + p); },
+    sbi: id => { const p = new URLSearchParams(location.hash.split('?')[1] || ''); p.set('item', id); go('#/report/soldby?' + p); },
     st: id => go('#/report/statement?acc=' + id),
     wa: () => waSend(waAcc, waMsg),
     fixbuy: id => {
