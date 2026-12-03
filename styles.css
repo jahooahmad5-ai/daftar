@@ -634,3 +634,10 @@ body.sheet-open .inv-bar .bar-edit{display:none}
 .car-acts{margin-bottom:12px}
 #staleBar{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:91;background:#fff3cd;color:#16241f;border:2px solid #e5534b;border-radius:12px;padding:10px 14px;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:92vw;width:420px;text-align:center}
 #staleBar div{margin-top:8px}
+/* الأرباح اليومية */
+.dp-ok{margin:0 0 12px}
+.dp-est ul{margin:6px 0;padding-inline-start:20px;font-weight:500}
+.dp-est a{color:inherit}
+.kpis .kpi b .dp-old{display:block;font-size:12px;font-weight:500}
+.dp-week tr[data-act]{cursor:pointer}.dp-week tr.on td{background:#eef5ff;font-weight:700}
+.dp-tbl tr[data-act]{cursor:pointer}
