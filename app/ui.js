@@ -1,0 +1,317 @@
+'use strict';
+// دفتر — أدوات الواجهة، الموجّه (التنقّل بين الصفحات)، وضع البيّاع، باركود نقطة البيع، والبحث بقائمة الزباين
+// (جزء من app.js — الملفات بتنحمّل بالترتيب بـ index.html وكلها بتشوف متغيرات بعض)
+
+/* ------------------------- واجهة: أدوات ------------------------- */
+function field(f, v) {
+  v = v ?? '';
+  const req = f.req ? 'required' : '';
+  let inp;
+  if (f.t === 'select') inp = `<select name="${f.k}" ${req}>${f.opts.map(([a, b]) => `<option value="${esc(a)}" ${String(a) === String(v) ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>`;
+  else if (f.t === 'textarea') inp = `<textarea name="${f.k}" rows="2">${esc(v)}</textarea>`;
+  else inp = `<input name="${f.k}" type="${f.t || 'text'}" value="${esc(v)}" ${f.t === 'number' ? 'step="any" inputmode="decimal"' : ''} ${f.ph ? `placeholder="${esc(f.ph)}"` : ''} ${req}>`;
+  return `<label class="fld ${f.full ? 'full' : ''}"><span>${esc(f.l)}</span>${inp}</label>`;
+}
+const fields = (arr, vals = {}) => `<div class="grid2">${arr.map(f => field(f, vals[f.k])).join('')}</div>`;
+const optsHtml = (opts, v) => opts.map(([a, b]) => `<option value="${esc(a)}" ${String(a) === String(v) ? 'selected' : ''}>${esc(b)}</option>`).join('');
+const head = (title, actions = '') => `<div class="ph"><h1>${title}</h1><div class="acts">${actions}</div></div>`;
+const kpi = (l, v, c = '') => `<div class="kpi ${c}"><span>${l}</span><b>${v}</b></div>`;
+const table = (heads, rows, foot = '', cls = '') => `<div class="tbl"><table class="${cls}"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${heads.length}" class="empty">لا توجد بيانات</td></tr>`}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ''}</table></div>`;
+
+function modal(title, body, { onSave, saveText = 'حفظ', closeText = 'إغلاق', extra = '' } = {}) {
+  const d = $('#dlg');
+  d.innerHTML = `<form class="dlg-form" novalidate><header><h3>${esc(title)}</h3><button type="button" class="x" data-close>✕</button></header>
+    <div class="dlg-body">${body}</div>
+    <footer>${onSave ? `<button class="btn pri">${saveText}</button>` : ''}${extra}<button type="button" class="btn" data-close>${closeText}</button></footer></form>`;
+  const f = $('form', d);
+  f.onsubmit = e => {
+    e.preventDefault();
+    if (!f.checkValidity()) { f.reportValidity(); return; }
+    if (onSave && onSave(Object.fromEntries(new FormData(f)), f) !== false) d.close();
+  };
+  $$('[data-close]', d).forEach(b => (b.onclick = () => d.close()));
+  d.showModal();
+  return f;
+}
+function onAct(view, map) {
+  view.onclick = e => {
+    const b = e.target.closest('[data-act]');
+    if (!b || !view.contains(b)) return;
+    const fn = map[b.dataset.act];
+    if (fn) { e.preventDefault(); fn(b.dataset.id, b, e); }
+  };
+}
+function printDoc(html) {
+  const s = db.settings;
+  $('#print').innerHTML = `<div class="pdoc"><div class="phead"><div><h2>${esc(s.company)}</h2><div>${esc(s.address)}</div><div>${esc(s.phone)}</div></div><div>تاريخ الطباعة: ${today()}</div></div>${html}</div>`;
+  window.print();
+}
+
+/* ------------------------- الموجّه ------------------------- */
+const V = {};
+const NAV_MAP = { voucher: 'vouchers', invoice: 'invoices', entry: 'journal', report: 'reports' };
+/* ------------------------- وضع البيّاع (لهالموبايل بس) ------------------------- */
+// محفوظ عالجهاز (مش بالمزامنة) — هيك بيتفعّل على موبايل الشب بس
+// «وضع البيّاع» القديم (بالرمز السري) انشال: الموبايل يلي كان عليه بيصير موبايل نقطة بيع (بالباركود والتفعيل)
+try {
+  const old = JSON.parse(localStorage.getItem('daftar_seller') || 'null');
+  if (old) {
+    const cs = JSON.parse(localStorage.getItem('daftar-cloud-v1') || '{}');
+    if (!(cs.session && cs.company && cs.owner)) { // موبايل المدير ما منقفله
+      localStorage.setItem('daftar_pos_device', '1');
+      if (old.name && !localStorage.getItem('daftar_rep_name')) localStorage.setItem('daftar_rep_name', old.name);
+    }
+    localStorage.removeItem('daftar_seller');
+  }
+} catch (e) { /* */ }
+// وضع البيّاع: إما متفعّل يدوي عالموبايل، أو تلقائي لأي حساب عضو بالشركة مش صاحبها (المندوب)
+const autoSeller = () => !!(window.Cloud && Cloud.info && Cloud.info().member);
+const isSeller = () => autoSeller();
+const REP_KEY = 'daftar_rep_name';
+const repName = () => { try { return localStorage.getItem(REP_KEY) || ''; } catch (e) { return ''; } };
+const myRep = () => (isSeller() && (repName() || (window.Cloud && Cloud.info().email) || 'مندوب')) || '';
+const repTag = i => (i && i.rep ? ` — مندوب: ${i.rep}` : '');
+// دفعات الفاتورة (سندات مربوطة فيها) — بعملة السند، ومحوّلة لليرة
+const paidBase = inv => db.vouchers.filter(v => v.inv === inv.id).reduce((x, v) => x + num(v.amount) * docRate(v), 0);
+const repTagH = i => esc(repTag(i)); // للـ HTML (اسم المندوب جاي من موبايل تاني — ما منثق فيه)
+const typeCls = t => (INV_TYPES[t] ? t : ''); // نوع الفاتورة كـ class: بس من الأنواع المعروفة
+// صندوق خاص لكل مندوب (بينعمل عند المدير لما يفعّل موبايله، وبيوصل للمندوب بالمزامنة)
+const myBox = () => { const n = myRep(); return n ? db.accounts.find(a => a.repBox === n) : null; };
+function ensureRepBox(name) {
+  name = String(name || '').trim(); const p = acc('cashGroup');
+  if (!name || !p || isSeller() || db.accounts.some(a => a.repBox === name)) return false;
+  db.accounts.push({ id: 'repbox_' + uid(), code: nextCode(p), name: 'صندوق المندوب: ' + name, type: p.type, parent: 'cashGroup', group: false, repBox: name });
+  save(); return true;
+}
+// أي مندوب إله فواتير أو سندات: منعمله صندوق (للمندوبين يلي انضافوا قبل ميزة الصندوق)
+function ensureAllRepBoxes() {
+  if (isSeller() || !acc('cashGroup')) return;
+  [...new Set([...db.invoices, ...db.vouchers].map(x => x.rep).filter(Boolean))].forEach(n => ensureRepBox(n));
+}
+function repBoxDialog() {
+  modal('💰 صندوق لمندوب', '<p class="muted">اكتب اسم المندوب <b>متل ما بيطلع على فواتيره</b> بالضبط.</p>' + fields([{ k: 'name', l: 'اسم المندوب', req: 1, full: 1 }]), {
+    saveText: 'اعمل الصندوق',
+    onSave: d => { const n = String(d.name || '').trim(); if (!n) return false; if (!ensureRepBox(n)) { toast('في صندوق لهالمندوب من قبل', 1); return false; } toast('✓ انعمل صندوق ' + n); route(); },
+  });
+}
+const NO_BOX = '💰 صندوقك لسا ما وصل — اكبس 🔄 مزامنة. إذا ضل، خلّي المدير يفتح الإعدادات عنده';
+const SELLER_ROUTES = ['home', 'invoices', 'invoice', 'vouchers'];
+// المندوب ما بيضيف زباين جداد: الزبون الجديد ما بينرفع للمدير (بيعمل خربطة بالحسابات) — المدير بيضيفه
+const NO_NEW_PARTY = '🔒 إضافة زبون جديد مسكّرة على موبايل المندوب — خلّي المدير يضيفه وبيطلعلك لحاله';
+// موبايل انفتح من رابط/باركود نقطة البيع: بينقفل عليها من أول فتحة (حتى قبل تسجيل الدخول)
+const POS_DEV_KEY = 'daftar_pos_device';
+// قفل البرنامج: الدفتر الكامل بيفتح بس على موبايل مسجّل دخول بحساب المدير وفاتح الشركة — غير هيك شاشة دخول بس
+const needLogin = () => { if (!window.Cloud || isSeller() || posDevice()) return false; const i = Cloud.info(); return !!i.configured && !i.owner; };
+const posDevice = () => { try { return localStorage.getItem(POS_DEV_KEY) === '1'; } catch (e) { return false; } };
+function applySellerUI() {
+  const on = isSeller();
+  document.body.classList.toggle('seller', on || posDevice());
+  document.body.classList.toggle('locked', needLogin());
+  // موبايل المندوب: بيبيّن «نقطة البيع» بس، بلا اسم دفتر ولا قائمة
+  const tt = document.getElementById('topTitle');
+  if (on || posDevice()) { if (tt) tt.textContent = '🧑‍💼 نقطة البيع'; document.title = 'نقطة البيع' + (myRep() ? ' — ' + myRep() : ''); }
+  else { if (tt) tt.textContent = 'دفتر'; document.title = 'دفتر'; }
+  const b = document.getElementById('sellerExit'); if (b) b.remove();
+}
+
+// مساحة التخزين على هالموبايل: بيانات البرنامج، والمستعمل من المسموح
+const mbTxt = b => (b >= 1e9 ? fmt(r2(b / 1e9)) + ' غيغا' : b >= 1e6 ? fmt(r2(b / 1e6)) + ' ميغا' : fmt(Math.max(1, Math.round(b / 1e3))) + ' كيلو');
+async function storeUseCard(el) {
+  if (!el) return;
+  const data = new Blob([JSON.stringify(db)]).size;
+  const u = window.Store ? await Store.usage() : null, idb = window.Store && Store.info().idb;
+  if (!el.isConnected) return;
+  const quota = u && u.quota ? u.quota : (idb ? 0 : 5e6), used = u && u.used ? Math.max(u.used, data) : data;
+  const pct = quota ? Math.min(100, used / quota * 100) : 0;
+  el.innerHTML = `<p><b>💾 مساحة التخزين على هالموبايل</b></p>
+    <div class="su-bar"><i style="width:${Math.max(pct, 0.5).toFixed(2)}%"></i></div>
+    <p class="muted" style="margin:6px 0 0">بيانات البرنامج: <b>${mbTxt(data)}</b> (${db.invoices.length} فاتورة، ${db.vouchers.length} سند، ${db.items.length} مادة)<br>
+    المستعمل: <b>${mbTxt(used)}</b>${quota ? ` من <b>${mbTxt(quota)}</b> مسموحة (${pct < 0.01 ? 'أقل من 0.01' : fmt(r2(pct))}٪)` : ''}<br>
+    ${idb ? '✅ التخزين: IndexedDB (مساحة كبيرة)' : '⚠️ التخزين: القديم (localStorage — حوالي 5 ميغا بس)'}</p>`;
+}
+
+/* ---- باركود نقطة البيع: بينطبع وبيتصوّر بكاميرا موبايل المندوب، بيفتح نقطة البيع بس ---- */
+function posQR() {
+  modal('📷 باركود نقطة البيع', '<p class="muted">اكتب اسم المندوب — بيطلع على فواتيره.</p>' + fields([{ k: 'name', l: 'اسم المندوب', req: 1, full: 1, ph: 'محمد' }]), {
+    saveText: 'اعمل الباركود',
+    onSave: d => { const n = String(d.name || '').trim(); if (!n) return false; setTimeout(() => posQRShow(n), 0); },
+  });
+}
+function posQRShow(name) {
+  if (typeof qrcode !== 'function') return toast('مكتبة الباركود ما تحمّلت — حدّث الصفحة', 1);
+  const info = window.Cloud ? Cloud.info() : {};
+  if (!info.linked || info.member) return toast('لازم تكون مسجّل دخول بحساب المدير وفاتح الشركة (الإعدادات ← المزامنة السحابية)', 1);
+  // الباركود ما فيه أي مفتاح: بس رقم الشركة واسم المندوب. الدخول ما بيصير إلا لما المدير يفعّل
+  const url = location.origin + location.pathname + '#/pos?name=' + encodeURIComponent(name) + '&c=' + encodeURIComponent(info.company);
+  const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+  const svg = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+  const box = `<div style="background:#fff;padding:10px;border-radius:12px;max-width:300px;margin:0 auto">${svg}</div>`;
+  const f = modal('📷 باركود نقطة البيع — ' + name, `${box}
+    <p class="muted" style="margin-top:12px">1. المندوب بيصوّر الباركود بكاميرا موبايله ← بيطلعله «بانتظار تفعيل المدير».<br>2. على موبايلك بيطلع شريط فوق: <b>📲 موبايل «${esc(name)}» بدو يفتح نقطة البيع</b> ← اكبس <b>✓ تفعيل</b>.<br>3. موبايل المندوب بيفتح نقطة البيع لحاله — بلا إيميل ولا كلمة سر.</p>
+    <p class="muted">📵 <b>كاميرا المندوب ما بتقرا الباركود؟</b> ابعتله الرابط بـ «🟢 واتساب» تحت، وهو بيفتحه من موبايله — نفس الشي تماماً.</p>
+    <p class="muted">🔒 إذا حدا غريب صوّر الباركود أو فتح الرابط ما بيفوت إلا إذا إنت فعّلته.</p>`,
+    { extra: '<button type="button" class="btn pri" id="qrWa">🟢 واتساب</button><button type="button" class="btn" id="qrShare">📤 مشاركة</button><button type="button" class="btn" id="qrCopy">📋 نسخ الرابط</button><button type="button" class="btn" id="qrPrint">🖨 طباعة</button>' });
+  // إذا كاميرا موبايل المندوب ما بتقرا الباركود: منبعتله الرابط، وبيفتحه من الموبايل (نفس الشي تماماً)
+  const msg = `رابط نقطة البيع (${name}):\n${url}\n\nافتحه بـ Chrome، وبعدين المدير بيفعّله.`;
+  $('#qrWa', f).onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+  $('#qrShare', f).onclick = () => { if (navigator.share) navigator.share({ title: 'نقطة البيع', text: msg }).catch(() => {}); else $('#qrCopy', f).click(); };
+  $('#qrCopy', f).onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('✓ انتسخ الرابط — ابعته للمندوب')).catch(() => prompt('انسخ الرابط وابعته للمندوب:', url));
+  $('#qrPrint', f).onclick = () => { $('#dlg').close(); printDoc(`<h3 class="ptitle">باركود نقطة البيع — ${esc(name)}</h3><div style="width:260px;margin:20px auto">${svg}</div><p style="text-align:center">صوّر الباركود بكاميرا الموبايل لفتح نقطة البيع</p>`); };
+}
+// قائمة موبايلات نقطة البيع بالإعدادات (للمدير)
+async function posDevsCard(el) {
+  if (!el || !window.Cloud) return;
+  const info = Cloud.info(); if (!info.linked || info.member) { el.innerHTML = ''; return; }
+  let list; try { list = await Cloud.posList(); } catch (e) { el.innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
+  if (!list.length) { el.innerHTML = '<p class="muted">ما في ولا موبايل نقطة بيع لسا.</p>'; return; }
+  list.filter(r => r.approved).forEach(r => ensureRepBox(r.name)); // صندوق لكل مندوب مفعّل
+  el.innerHTML = '<p><b>📱 موبايلات نقطة البيع</b></p>' + list.map(r => `<div class="acts" style="align-items:center;margin-bottom:6px"><span>${r.approved ? '🟢' : '⏳'} ${esc(r.name || 'مندوب')}${r.approved ? '' : ' — <small class="muted">بانتظار التفعيل</small>'}</span>
+    ${r.approved ? '' : `<button class="btn pri" data-pa="ok" data-u="${r.user_id}">✓ تفعيل</button>`}<button class="btn red" data-pa="no" data-u="${r.user_id}">${r.approved ? '⛔ إيقاف' : '✕ رفض'}</button></div>`).join('');
+  el.onclick = async e => {
+    const b = e.target.closest('[data-pa]'); if (!b) return;
+    if (b.dataset.pa === 'no' && !confirm('أكيد؟ هالموبايل ما عاد يقدر يفتح نقطة البيع، وبتنمسح منه بيانات الشركة.\n\nإذا فيه مبيعات ما ارتفعت (كان بلا نت)، بتضل محفوظة عنده وبترتفع إذا رجعت فعّلته — أو بيبعتلك ياها بالواتساب.')) return;
+    b.disabled = true;
+    try { if (b.dataset.pa === 'ok') { await Cloud.posApprove(b.dataset.u); ensureRepBox((list.find(r => r.user_id === b.dataset.u) || {}).name); toast('✓ تفعّلت'); } else { await Cloud.posRevoke(b.dataset.u); toast('✓ توقّفت'); } }
+    catch (err) { toast(err.message, 1); }
+    Cloud.posNotify(); posDevsCard(el);
+  };
+}
+
+let keepScrollY = null;
+// أول صفحة بعد ما فتح البرنامج (أو رجع حمّل لحالو بنص الشغل)
+let booted = false;
+// الفاتورة المفتوحة: ما منطلع منها إلا إذا انحفظت أو انحذفت
+let leaveGuard = null, curHash = location.hash;
+window.addEventListener('beforeunload', e => { if (leaveGuard && leaveGuard.dirty()) { e.preventDefault(); e.returnValue = ''; } });
+/* زر الرجوع بالموبايل: من أي صفحة بيرجع للرئيسية، ومن الرئيسية بيطلع من البرنامج.
+   السجل دايماً: [الرئيسية، الصفحة الحالية] — التنقل بين الصفحات بيستبدل الصفحة الحالية بدل ما يكدّسها */
+const isHomeHash = h => {
+  const name = String(h || '').replace(/^#\/?/, '').split(/[/?]/)[0];
+  return !V[name] || name === 'home' || (name === 'pos' && posDevice());
+};
+let homeBelow = false;
+function go(h) {
+  // فاتورة لسا ما انحفظت: منسأل قبل ما نطلع (بلا ما نلمس السجل)
+  if (leaveGuard && h !== location.hash && leaveGuard.dirty()) return leaveGuard.ask(h);
+  if (location.hash === h || (!location.hash && isHomeHash(h) && isHomeHash(location.hash))) return route();
+  const fromHome = isHomeHash(location.hash), toHome = isHomeHash(h);
+  if (toHome && !fromHome && homeBelow) return history.back(); // الرئيسية تحت ← منرجعلها بدل ما نزيد صفحة
+  if (fromHome && !toHome) { homeBelow = true; location.hash = h; return; }
+  location.replace(h.startsWith('#') ? h : '#' + h);
+}
+// أول ما يفتح البرنامج على صفحة غير الرئيسية: منحط الرئيسية تحتها (مرة وحدة بكل جلسة — مش بعد كل إعادة تحميل)
+function histInit() {
+  let done = false; try { done = sessionStorage.getItem('daftar_hist') === '1'; sessionStorage.setItem('daftar_hist', '1'); } catch (e) { /* */ }
+  if (isHomeHash(location.hash)) { homeBelow = false; return; }
+  homeBelow = true;
+  if (done) return;
+  const cur = location.hash; history.replaceState(null, '', '#/'); history.pushState(null, '', cur);
+}
+// روابط الصفحات (<a href="#/…">) بتمشي بنفس القاعدة
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href^="#"]');
+  if (!a || a.target || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+  e.preventDefault(); go(a.getAttribute('href'));
+});
+// رجعنا للرئيسية بزر الرجوع ← ما عاد في شي تحتها
+window.addEventListener('popstate', () => { if (isHomeHash(location.hash)) homeBelow = false; });
+// فواتير وسندات المندوب على زبون ضافه هو (ما وصل للمدير): بتصير على «زبون عام» — بلا ما يتغيّر ولا مبلغ
+function fixOrphans() {
+  if (isSeller() || !db.accounts.some(a => a.id === 'customers')) return 0;
+  // وقت التنزيل من السحابة الحسابات ممكن تكون لسا ما وصلت كلها — منستنى يخلص
+  if (window.Cloud) { const ci = Cloud.info(); if (ci.busy || (ci.linked && !ci.lastSync)) return 0; }
+  const ids = new Set(db.accounts.map(a => a.id)), lost = id => id && !ids.has(id);
+  const inv = db.invoices.filter(i => i.rep && ['sale', 'saleReturn'].includes(i.type) && lost(i.party));
+  const vs = db.vouchers.filter(v => v.rep && lost(v.acc));
+  if (!inv.length && !vs.length) return 0;
+  const wk = ensureWalkin(); if (!wk) return 0;
+  inv.forEach(i => { i.party = wk.id; });
+  vs.forEach(v => { v.acc = wk.id; });
+  save();
+  return inv.length + vs.length;
+}
+function route() {
+  { const n = fixOrphans(); if (n) setTimeout(() => toast(`👤 ${n} فاتورة/سند من المندوب كانوا على زبون جديد ما وصلك — صاروا على «${WALKIN_NAME}»`), 600); }
+  if (leaveGuard && location.hash !== curHash && leaveGuard.dirty()) {
+    const target = location.hash; history.pushState(null, '', curHash); leaveGuard.ask(target); return;
+  }
+  leaveGuard = null; curHash = location.hash;
+  const h = location.hash.replace(/^#\/?/, '');
+  const [path, qs] = h.split('?');
+  const [name, id] = path.split('/');
+  const q = Object.fromEntries(new URLSearchParams(qs || ''));
+  const view = $('#view');
+  view.onclick = view.oninput = view.onchange = view.onsubmit = null;
+  view.classList.remove('typing'); document.body.classList.toggle('sheet-open', false);
+  { const tc = $('#topCnt'); if (tc) tc.hidden = true; }
+  let key = V[name] ? name : 'home';
+  // لسا السحابة ما تحمّلت: ما منفرجي شي لحتى نعرف إذا الموبايل مسموحله (ما في وميض للدفتر)
+  if (!window.Cloud && window.DAFTAR_CLOUD && window.DAFTAR_CLOUD.url) { view.innerHTML = '<p class="muted" style="text-align:center;margin-top:40px">⏳</p>'; return; }
+  if (isSeller()) {
+    const bad = !SELLER_ROUTES.includes(key)
+      || (key === 'invoice' && (id === 'new' ? (q.type || 'sale') !== 'sale' : (() => { const iv = db.invoices.find(x => x.id === id); return !iv || iv.type !== 'sale' || iv.rep !== myRep(); })()));
+    if (bad) { if (location.hash && location.hash !== '#/') { toast('🔒 هالصفحة مسكّرة بوضع البيّاع', 1); } history.replaceState(null, '', '#/'); key = 'home'; }
+  } else if (needLogin() && key !== 'pos' && key !== 'sellersetup') {
+    key = 'lock';
+  } else if (posDevice() && key !== 'pos' && key !== 'sellersetup') {
+    // موبايل نقطة بيع لسا ما سجّل دخول المندوب: ما بيشوف دفتر أبداً، بس صفحة التجهيز
+    history.replaceState(null, '', '#/pos'); key = 'pos';
+  }
+  const nav = NAV_MAP[key] || key;
+  $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === nav));
+  document.body.classList.remove('menu-open');
+  V[key](id, q, view); booted = true;
+  // بعد «حفظ» منضل بنفس المكان بالصفحة؛ غير هيك منطلع لفوق
+  if (keepScrollY != null) { const y = keepScrollY; keepScrollY = null; window.scrollTo(0, y); requestAnimationFrame(() => window.scrollTo(0, y)); }
+  else window.scrollTo(0, 0);
+}
+
+/* ---- بحث بقائمة الزباين/الموردين: خانة بحث فوق كل قائمة «العميل/المورد» ---- */
+function enhancePartySelect(sel) {
+  if (sel.dataset.sx) return;
+  sel.dataset.sx = '1';
+  const box = document.createElement('div'); box.className = 'sx';
+  box.innerHTML = '<input class="sx-in" type="search" placeholder="🔎 ابحث عن الاسم أو الهاتف" autocomplete="off" enterkeyhint="search"><div class="sx-list" hidden></div>';
+  sel.parentNode.insertBefore(box, sel);
+  const inp = box.firstChild, list = box.lastChild;
+  let res = [];
+  const choose = o => {
+    sel.value = o.value;
+    sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true }));
+    inp.value = ''; list.hidden = true; inp.blur(); toast('✓ ' + o.text);
+  };
+  const show = () => {
+    const qn = normAr(inp.value); if (!qn) { list.hidden = true; return; }
+    const ws = qn.split(/\s+/);
+    res = [...sel.options].filter(o => o.value).map(o => {
+      const a = acc(o.value) || {}, hay = normAr(o.text + ' ' + (a.phone || '') + ' ' + (a.code || ''));
+      if (!ws.every(w => hay.includes(w))) return null;
+      return [normAr(a.name || o.text).startsWith(qn) ? 0 : 1, o];
+    }).filter(Boolean).sort((x, y) => x[0] - y[0]).slice(0, 30).map(x => x[1]);
+    const exact = res.some(o => normAr(acc(o.value)?.name || '') === qn);
+    list.innerHTML = res.map((o, i) => `<button type="button" data-i="${i}">${esc(o.text)}${acc(o.value)?.phone ? ` <small>${esc(acc(o.value).phone)}</small>` : ''}</button>`).join('')
+      + (exact || isSeller() ? '' : `<button type="button" class="sx-add" data-add="1">➕ إضافة «${esc(inp.value.trim())}» ك${kindOf() === 'suppliers' ? 'مورد' : 'زبون'} جديد</button>`);
+    list.hidden = false;
+  };
+  inp.addEventListener('input', show);
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (res[0]) choose(res[0]); else if (inp.value.trim()) addNew(); } });
+  inp.addEventListener('blur', () => setTimeout(() => (list.hidden = true), 150));
+  list.addEventListener('mousedown', e => e.preventDefault());
+  // زبون/مورد جديد من نفس المكان
+  const kindOf = () => sel.dataset.kind || ([...sel.options].some(o => o.value && isUnder(o.value, 'suppliers')) ? 'suppliers' : 'customers');
+  const addNew = () => {
+    const name = inp.value.trim(); if (!name) return;
+    if (isSeller()) return toast(NO_NEW_PARTY, 1);
+    const parent = kindOf(), p = acc(parent); if (!p) return toast('ما لقيت حساب ' + (parent === 'suppliers' ? 'الموردين' : 'العملاء'), 1);
+    const na = { id: uid(), code: nextCode(p), name, type: p.type, parent, group: false, phone: '', address: '', notes: '', aliases: [] };
+    db.accounts.push(na); save();
+    const o = new Option(na.code + ' - ' + na.name, na.id); sel.add(o);
+    choose(o); toast(`✅ انضاف ${parent === 'suppliers' ? 'المورد' : 'الزبون'}: ${name}`);
+  };
+  list.addEventListener('click', e => {
+    if (e.target.closest('[data-add]')) return addNew();
+    const b = e.target.closest('button[data-i]'); if (b) choose(res[+b.dataset.i]);
+  });
+}
+new MutationObserver(() => document.querySelectorAll('select[name=party]:not([data-sx])').forEach(enhancePartySelect))
+  .observe(document.body, { childList: true, subtree: true });

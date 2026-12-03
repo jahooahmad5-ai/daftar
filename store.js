@@ -68,17 +68,17 @@ const Store = (() => {
   async function usage() {
     try { const e = await navigator.storage.estimate(); return { used: e.usage || 0, quota: e.quota || 0 }; } catch (e) { return null; }
   }
-  // تحميل باقي ملفات البرنامج بالترتيب بعد ما تجهز البيانات
+  // تحميل باقي ملفات البرنامج بعد ما تجهز البيانات: بتنزل كلها سوا (أسرع)، بس بتشتغل بالترتيب (async = false)
   function start(files, done) {
     init().then(() => {
-      let i = 0;
-      const next = () => {
-        if (i >= files.length) { if (done) done(); return; }
-        const sc = document.createElement('script'); sc.src = files[i++];
-        sc.onload = next; sc.onerror = next;
+      let left = files.length;
+      const one = () => { if (--left === 0 && done) done(); };
+      if (!left) { if (done) done(); return; }
+      files.forEach(f => {
+        const sc = document.createElement('script'); sc.src = f; sc.async = false;
+        sc.onload = one; sc.onerror = one;
         document.body.appendChild(sc);
-      };
-      next();
+      });
     });
   }
   // مفاتيح إضافية (للنسخ الاحتياطية الأوتوماتيكية) — بس إذا IndexedDB شغّال
