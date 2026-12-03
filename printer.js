@@ -355,8 +355,9 @@ const Receipt = (() => {
       parts.push(buf); y = e;
     }
     parts.push(new Uint8Array([0x1b, 0x64, 0x03]));
-    const n = parts.reduce((s2, p) => s2 + p.length, 0), out = new Uint8Array(n);
-    let o = 0; parts.forEach(p => { out.set(p, o); o += p.length; });
+    const n = parts.reduce((s2, p) => s2 + p.length, 0), out = new Uint8Array(n), marks = [];
+    let o = 0; parts.forEach(p => { marks.push(o); out.set(p, o); o += p.length; });
+    out.marks = marks; // وين بتبلّش كل قطعة — لنكمّل الطباعة من محل ما وقفت
     return out;
   }
 
@@ -431,7 +432,8 @@ const Receipt = (() => {
       try {
         if (noResp) await c.writeValueWithoutResponse(part); else await c.writeValue(part);
       } catch (e) {
-        if (size > 20) { size = size > 100 ? 100 : 20; await sleep(30); continue; }
+        if (size > 20 && !hidAt) { size = size > 100 ? 100 : 20; await sleep(30); continue; }
+        if (e && typeof e === 'object') { e.at = i; e.noResp = !!noResp; }
         throw e;
       }
       i += part.length;
@@ -439,6 +441,66 @@ const Receipt = (() => {
       onProg && onProg(i / data.length);
     }
   }
+
+  /* ---------- الطباعة إذا طلعت من البرنامج أو سكّرت الشاشة ----------
+     Chrome بيقطع البلوتوث عن أي صفحة ما عادت قدّامك — ما في طريقة تمنعه من المتصفح.
+     فمنعمل: الشاشة ما بتطفى لحالها وقت الطباعة، وإذا انقطعت منحفظ لوين وصلنا،
+     ولما ترجع للبرنامج بيطلعلك «كمّل الطباعة» (من آخر قطعة ممكن تكون ناقصة). */
+  let pending = null, lock = null, busy = false, hidAt = 0;
+  async function awake(on) {
+    try {
+      if (on && !lock && navigator.wakeLock && document.visibilityState === 'visible') { lock = await navigator.wakeLock.request('screen'); lock.addEventListener && lock.addEventListener('release', () => { lock = null; }); }
+      else if (!on && lock) { const l = lock; lock = null; await l.release(); }
+    } catch (e) { lock = null; }
+  }
+  // من وين منكمّل: أول القطعة يلي انقطعنا فيها (ومع «كتابة بلا رد» قطعة قبلها، يمكن ما وصلت كلها)
+  function resumeData(p) {
+    const m = p.data.marks || [0];
+    let k = 0; while (k + 1 < m.length && m[k + 1] <= p.at) k++;
+    if (p.noResp && k > 1) k--;
+    if (k <= 1) return p.data; // ما طبع شي يذكر: من الأول
+    const rest = p.data.subarray(m[k]), out = new Uint8Array(rest.length + 2);
+    out.set([0x1b, 0x40]); out.set(rest, 2); out.marks = [0];
+    return out;
+  }
+  async function job(data, name, onProg) {
+    busy = true; hidAt = 0; await awake(true);
+    try { await send(data, onProg); pending = null; }
+    catch (e) {
+      if (!(e && e.name === 'NotFoundError')) pending = { data, at: e && e.at || 0, noResp: !!(e && e.noResp), name, t: Date.now(), hidden: !!hidAt || document.visibilityState === 'hidden' };
+      throw e;
+    } finally { busy = false; awake(false); }
+  }
+  const interrupted = e => !!(pending && pending.hidden && !(e && e.name === 'NotFoundError'));
+  function resumeBar() {
+    let bar = document.getElementById('prnResume');
+    if (!pending || Date.now() - pending.t > 30 * 60e3) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement('div'); bar.id = 'prnResume'; document.body.appendChild(bar); }
+    bar.innerHTML = `<b>⚠️ الطباعة وقفت (${esc(pending.name)})</b><small>لأنك طلعت من البرنامج أو سكّرت الشاشة</small>
+      <div><button class="btn pri" data-r="go">▶️ كمّل الطباعة</button><button class="btn" data-r="all">🔁 من الأول</button><button class="btn" data-r="x">✕</button></div>`;
+    bar.onclick = async e => {
+      const b = e.target.closest('[data-r]'); if (!b || busy) return;
+      const p = pending;
+      if (b.dataset.r === 'x' || !p) { pending = null; bar.remove(); return; }
+      const data = b.dataset.r === 'go' ? resumeData(p) : p.data;
+      bar.remove();
+      try {
+        toast('🔵 عم يتصل بالطابعة…');
+        await connect(false);
+        await job(data, p.name, x => toast(`🖨 عم يطبع… ${Math.round(x * 100)}% — خلّي البرنامج مفتوح`));
+        toast('✅ كمّلت الطباعة — ' + p.name);
+      } catch (err) {
+        ch = null;
+        if (!pending) pending = p; // ما اخترت طابعة: منخلّيها لمرة تانية
+        if (!interrupted(err)) { toast('❌ ما زبطت الطباعة: ' + (err && err.message || err), 1); resumeBar(); }
+      }
+    };
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { if (busy) hidAt = Date.now(); }
+    else if (pending && pending.hidden && !busy) resumeBar();
+  });
+  const usesRawbt = () => db.settings.printWay === 'rawbt';
 
   /* ---------- RawBT (تطبيق أندرويد وسيط للطابعات الحرارية) ---------- */
   function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
@@ -517,12 +579,13 @@ const Receipt = (() => {
         msg.textContent = 'عم يتصل بالطابعة…';
         await connect(pick);
         msg.textContent = 'عم يطبع… 0%';
-        await send(escpos(canvas), p => (msg.textContent = `عم يطبع… ${Math.round(p * 100)}%`));
+        await job(escpos(canvas), docName(inv), p => (msg.textContent = `عم يطبع… ${Math.round(p * 100)}% — خلّي البرنامج مفتوح`));
         msg.textContent = '✅ انطبع'; toast('✅ انطبع ' + docName(inv));
         // بعد الطباعة منرجع لقائمة الفواتير
         setTimeout(() => { try { d.close(); } catch (e2) { /* */ } if (!isV) location.hash = '#/invoices'; }, 600);
       } catch (e) {
         if (e && e.name === 'NotFoundError') msg.textContent = 'ما اخترت طابعة.';
+        else if (interrupted(e)) { ch = null; msg.textContent = '⚠️ الطباعة وقفت لأنك طلعت من البرنامج — كبّس «كمّل الطباعة» تحت'; }
         else { msg.textContent = '❌ ما زبطت الطباعة: ' + (e && e.message || e); ch = null; }
       }
       btns.forEach(b => (b.disabled = false));
@@ -540,6 +603,12 @@ const Receipt = (() => {
   }
   /* ---------- طباعة مباشرة مع الحفظ (بلوتوث من المتصفح) ---------- */
   async function printDirect(inv) {
+    // RawBT: تطبيق لحاله، بيكمّل يطبع حتى لو سكّرت الشاشة أو طلعت
+    if (usesRawbt()) {
+      await loadLogo(); rawbt(make(inv)); toast('📲 انبعت لـ RawBT ' + docName(inv));
+      if (!isVoucher(inv)) setTimeout(() => { location.hash = '#/'; }, 300);
+      return;
+    }
     if (!navigator.bluetooth) { toast('المتصفح ما بيدعم البلوتوث — اختار طريقة طباعة', 1); return open(inv); }
     try {
       toast('🔵 عم يتصل بالطابعة…');
@@ -548,13 +617,14 @@ const Receipt = (() => {
       await loadLogo();
       const canvas = make(inv);
       await conn;
-      await send(escpos(canvas), p => toast(`🖨 عم يطبع… ${Math.round(p * 100)}%`));
+      await job(escpos(canvas), docName(inv), p => toast(`🖨 عم يطبع… ${Math.round(p * 100)}% — خلّي البرنامج مفتوح`));
       toast('✅ انطبع ' + docName(inv));
       if (!isVoucher(inv)) location.hash = '#/'; // بعد طباعة الفاتورة منرجع عالرئيسية
     } catch (e) {
       ch = null;
       const nm = isVoucher(inv) ? 'السند' : 'الفاتورة';
       if (e && e.name === 'NotFoundError') toast(`ما اخترت طابعة — ${nm} محفوظ${isVoucher(inv) ? '' : 'ة'}`, 1);
+      else if (interrupted(e)) { if (document.visibilityState === 'visible') resumeBar(); }
       else { toast(`❌ ما زبطت الطباعة بالبلوتوث — ${nm} محفوظ${isVoucher(inv) ? '' : 'ة'}، جرّب طريقة تانية`, 1); open(inv); }
     }
   }

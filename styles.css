@@ -647,3 +647,9 @@ body.sheet-open .inv-bar .bar-edit{display:none}
 .sb-scope{margin:4px 0 12px}
 .sb-tbl tr[data-act]{cursor:pointer}
 @media print{.sb-quick{display:none}}
+/* الطباعة وقفت — كمّل */
+#prnResume{position:fixed;inset:auto 10px calc(12px + env(safe-area-inset-bottom)) 10px;z-index:1000;background:#fff6e0;border:1px solid #f0c36d;color:#5a3b00;border-radius:14px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:4px}
+#prnResume small{color:#7a5a20}
+#prnResume div{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+#prnResume .btn{padding:8px 12px}
+@media print{#prnResume{display:none}}
