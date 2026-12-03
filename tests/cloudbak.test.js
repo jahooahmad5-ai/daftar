@@ -34,12 +34,18 @@ module.exports = [
     },
   },
   {
-    name: 'الرجوع لنسخة السحابة من الإعدادات بيرجّع البيانات وبيوصل للسحابة، وزر النسخة بالرئيسية بيصير «اليوم ✓»',
+    name: 'الرجوع لنسخة السحابة من الإعدادات بيرجّع البيانات وبيوصل للسحابة، وزر النسخة بالرئيسية بيذكّر بنسخة برا السحابة كل أسبوع',
     fn: async base => {
       const p = await page(base, { cloud: OWNER });
       await addData(p); await syncNow(p);
       await p.go('#/'); await p.evaluate(() => route()); await p.waitForTimeout(300);
-      assert.ok((await p.text('#homeSync ~ [data-act=backup]')).includes('اليوم ✓'), 'نسخة السحابة بتنحسب نسخة اليوم');
+      // نسخة السحابة لحالها ما بتكفي: لازم نسخة برا السحابة كل أسبوع
+      assert.match(await p.text('#homeSync ~ [data-act=backup]'), /ما في ولا نسخة برا السحابة/);
+      await p.evaluate(() => { localStorage.setItem('daftar_last_backup', String(Date.now() - 3 * 864e5)); route(); }); await p.waitForTimeout(200);
+      assert.match(await p.text('#homeSync ~ [data-act=backup]'), /من 3 يوم ✓/);
+      await p.evaluate(() => { localStorage.setItem('daftar_last_backup', String(Date.now() - 8 * 864e5)); route(); }); await p.waitForTimeout(200);
+      assert.match(await p.text('#homeSync ~ [data-act=backup]'), /صرلك أكتر من أسبوع بلا نسخة برا السحابة/);
+      assert.ok(await p.locator('[data-act=backup].warn').count(), 'لازم يكون برتقالي');
       await p.evaluate(async () => { db.items.push({ id: 'new1', name: 'جديدة' }); save(); await Store.flush(); });
       await p.go('#/settings'); await p.waitForTimeout(800);
       assert.strictEqual(await p.locator('#cloudBk .bk-row').count(), 1);

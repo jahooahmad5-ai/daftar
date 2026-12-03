@@ -361,6 +361,10 @@ body.seller .main-wrap{margin-right:0!important;margin-left:0!important}
 body.seller .app{grid-template-columns:1fr}
 /* شريط طلب تفعيل نقطة بيع (موبايل المدير) */
 #posReqBar{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:90;background:#fff8e1;color:#16241f;border:2px solid #f0b429;border-radius:12px;padding:10px 14px;box-shadow:0 6px 20px rgba(0,0,0,.2);max-width:92vw;width:420px;text-align:center}
+#rejBar{position:fixed;left:50%;transform:translateX(-50%);z-index:88;background:#fdecea;color:#16241f;border:2px solid #e5534b;border-radius:12px;padding:10px 14px;box-shadow:0 6px 20px rgba(0,0,0,.2);max-width:92vw;width:420px;text-align:center;cursor:pointer}
+#rejBar div{display:flex;gap:8px;justify-content:center;margin-top:8px}
+.rej-row .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.rej-tbl td.rej-new{background:#fff3cd;font-weight:600}
 #posReqBar div{display:flex;gap:8px;justify-content:center;margin-top:8px}
 /* شاشة القفل: بلا قائمة */
 body.locked #voiceBtn,body.locked .topbar a.icon-btn,body.locked a[href^="#/invoice/new"],body.locked #menuBtn,body.locked #side,body.locked #backdrop,body.locked #installBtn,body.locked #syncPill{display:none!important}
@@ -623,3 +627,10 @@ body.sheet-open .inv-bar .bar-edit{display:none}
   .pt-tbl tfoot td{border:0;padding:0}
   .pt-tbl tfoot td:empty{display:none}
 }
+
+/* سيارة المندوب */
+.cc-opt{display:flex;align-items:flex-start;gap:8px;margin:10px 0;line-height:1.6;cursor:pointer}
+.cc-opt input{width:auto!important;flex:0 0 auto;margin-top:5px}
+.car-acts{margin-bottom:12px}
+#staleBar{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:91;background:#fff3cd;color:#16241f;border:2px solid #e5534b;border-radius:12px;padding:10px 14px;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:92vw;width:420px;text-align:center}
+#staleBar div{margin-top:8px}

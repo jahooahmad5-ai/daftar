@@ -152,4 +152,17 @@ module.exports = [
       assert.deepStrictEqual(vs, [ver], `APP_VERSION (${ver}) لازم يساوي ?v= بـ index.html (${vs})`);
     },
   },
+  {
+    name: 'ملفات البرنامج (app.js + مجلد app/): كلها بتنحمّل بـ index.html وكلها بالكاش (sw.js) بنفس الترتيب، والإعدادات (الإقلاع) آخر وحدة',
+    fn: async () => {
+      const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
+      const onDisk = ['app.js', ...fs.readdirSync(path.join(root, 'app')).filter(f => f.endsWith('.js')).map(f => 'app/' + f)];
+      const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+      const inHtml = [...html.matchAll(/'((?:app\/)?[\w]+\.js)\?v=/g)].map(m => m[1]).filter(f => f === 'app.js' || f.startsWith('app/'));
+      const inSw = [...sw.match(/const FILES = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]).filter(f => f === 'app.js' || f.startsWith('app/'));
+      assert.deepStrictEqual([...inHtml].sort(), [...onDisk].sort(), 'كل ملف بمجلد app/ لازم ينحط بـ index.html');
+      assert.deepStrictEqual(inSw, inHtml, 'sw.js لازم يكون فيه نفس الملفات (حتى يشتغل البرنامج بلا نت)');
+      assert.strictEqual(inHtml[0], 'app.js'); assert.strictEqual(inHtml[inHtml.length - 1], 'app/settings.js', 'ملف الإقلاع لازم يكون آخر واحد');
+    },
+  },
 ];

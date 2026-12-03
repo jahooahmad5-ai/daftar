@@ -228,6 +228,46 @@ create policy backups_owner on public.backups for all to authenticated
   using (public.is_owner(company_id)) with check (public.is_owner(company_id));
 grant select, insert, update, delete on public.backups to authenticated;
 
+-- ===================== تعديلات المندوب يلي انرفضت =====================
+-- المندوب عدّل فاتورته وهو بلا نت والمدير كان عدّلها قبله: السيرفر بيرفض تعديله (فوق)،
+-- وموبايل المندوب بيحطه هون حتى يشوفه المدير ويقرّر. المندوب بيكتب بس (ما بيقرا)، والمدير بيقرا وبيمسح
+create table if not exists public.rejected_edits (
+  id bigint generated always as identity primary key,
+  company_id uuid not null references public.companies(id) on delete cascade,
+  kind text not null check (kind in ('invoices', 'vouchers')),
+  rec_id text not null check (length(rec_id) between 1 and 80),
+  data jsonb check (data is null or octet_length(data::text) < 200000),
+  rep text check (rep is null or length(rep) <= 60),
+  created_by uuid default auth.uid(),
+  created_at timestamptz not null default now()
+);
+create index if not exists rejected_edits_company_idx on public.rejected_edits (company_id, id);
+alter table public.rejected_edits enable row level security;
+-- حدّ: 200 تعديل مرفوض لكل شركة لسا ما انقرّروا (حتى ما حدا يعبّي الجدول)
+create or replace function public.pending_rejects(c uuid) returns integer
+language sql security definer stable set search_path = public as $$
+  select count(*)::integer from public.rejected_edits where company_id = c;
+$$;
+grant execute on function public.pending_rejects(uuid) to authenticated;
+drop policy if exists rejected_insert on public.rejected_edits;
+create policy rejected_insert on public.rejected_edits for insert to authenticated
+  with check (public.is_member(company_id) and created_by = auth.uid() and public.pending_rejects(company_id) < 200);
+drop policy if exists rejected_select on public.rejected_edits;
+create policy rejected_select on public.rejected_edits for select to authenticated
+  using (public.is_owner(company_id));
+drop policy if exists rejected_delete on public.rejected_edits;
+create policy rejected_delete on public.rejected_edits for delete to authenticated
+  using (public.is_owner(company_id));
+grant select, insert, delete on public.rejected_edits to authenticated;
+
+-- ===================== إبقاء المشروع صاحي =====================
+-- شغلة يومية بـ GitHub (.github/workflows/keepalive.yml) بتنادي هالدالة حتى ما يوقّف Supabase المشروع (الخطة المجانية بعد 7 أيام بلا استعمال)
+-- بترجّع 1 بس — ما بتشوف ولا بتغيّر أي بيانات
+create or replace function public.ping() returns integer
+language sql stable set search_path = public as $$ select 1 $$;
+revoke execute on function public.ping() from public;
+grant execute on function public.ping() to anon, authenticated;
+
 -- ===================== تنظيف الحسابات الوهمية =====================
 -- حساب ما إله شركة، ولا هو عضو، ولا بعت طلب نقطة بيع = حساب وهمي/مهجور:
 --   حسابات نقطة البيع التلقائية (pos-…@pos.daftar.app) بتنمسح بعد يوم، وغيرها بعد 7 أيام

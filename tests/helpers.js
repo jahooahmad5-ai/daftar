@@ -26,7 +26,7 @@ const REP = { session: { access_token: 'p', refresh_token: 'r', expires_at: Date
 
 // سحابة وهمية: بتسجّل يلي انرفع، وبتجاوب على الدوال يلي بيطلبها البرنامج
 function fakeCloud(opts = {}) {
-  const cloud = { pushed: [], backups: [], counter: 0, companies: opts.companies || [{ id: 'c1', name: 'شركة الاختبار', owner: 'u-owner' }], requests: opts.requests || [] };
+  const cloud = { pushed: [], backups: [], counter: 0, rejects: opts.rejects || [], rejSent: [], rejDeleted: [], companies: opts.companies || [{ id: 'c1', name: 'شركة الاختبار', owner: 'u-owner' }], requests: opts.requests || [] };
   cloud.handler = route => {
     const q = route.request(), u = q.url(), m = q.method();
     const json = (b, s = 200) => route.fulfill({ status: s, contentType: 'application/json', body: typeof b === 'string' ? b : JSON.stringify(b) });
@@ -52,7 +52,20 @@ function fakeCloud(opts = {}) {
       if (m === 'DELETE') { cloud.backups = cloud.backups.filter(x => !(lt && x.day < lt)); return json('', 204); }
       return json(cloud.backups.filter(x => !day || x.day === day).sort((a, b) => (a.day < b.day ? 1 : -1)));
     }
-    if (u.includes('/rest/v1/records') && m === 'POST') { JSON.parse(q.postData() || '[]').forEach(x => cloud.pushed.push(x)); return json('', 201); }
+    if (u.includes('/rest/v1/rejected_edits')) {
+      if (opts.noRejects) return json({ message: 'Could not find the table public.rejected_edits' }, 404);
+      if (m === 'POST') { JSON.parse(q.postData() || '[]').forEach(x => cloud.rejSent.push(x)); return json('', 201); }
+      if (m === 'DELETE') { const ids = ((decodeURIComponent(u).match(/id=in\.\(([^)]*)\)/) || [])[1] || '').split(',').map(Number); cloud.rejDeleted.push(...ids); cloud.rejects = cloud.rejects.filter(r => !ids.includes(r.id)); return json('', 204); }
+      return json(cloud.rejects.slice().sort((a, b) => b.id - a.id));
+    }
+    if (u.includes('/rest/v1/records') && m === 'POST') {
+      if (opts.failPush) return json({ message: 'boom' }, 500);
+      const rows = JSON.parse(q.postData() || '[]');
+      // denyIds: السيرفر بيرفض هالسجلات (متل لما المندوب يعدّل فاتورة عدّلها المدير قبله)
+      if (opts.denyIds && rows.some(x => opts.denyIds.includes(x.id))) return json({ message: 'new row violates row-level security policy (USING expression) for table "records"' }, 403);
+      rows.forEach(x => cloud.pushed.push(x)); return json('', 201);
+    }
+    if (u.includes('/rest/v1/records') && m === 'GET' && /updated_by=eq\./.test(u)) return json(opts.repSeen ? [{ updated_at: opts.repSeen }] : []);
     return json([]);
   };
   return cloud;

@@ -29,6 +29,9 @@ select pg_temp.expect('rep invoice without rep name', pg_temp.run('rep', $$inser
 select pg_temp.expect('rep changes price (upsert)', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','items','it1','{"sellPrice":1}') on conflict (company_id,kind,id) do update set data=excluded.data$$), 'denied');
 select pg_temp.expect('rep changes price (update)', pg_temp.run('rep', $$update records set data='{"sellPrice":1}' where kind='items'$$), 'rows:0');
 select pg_temp.expect('rep edits boss invoice', pg_temp.run('rep', $$update records set data='{"rep":"محمد"}' where id='own1'$$), 'rows:0');
+select pg_temp.expect('rep writes invoice r3', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','invoices','r3','{"rep":"محمد"}')$$), 'rows:1');
+select pg_temp.expect('boss edits rep invoice', pg_temp.run('boss', $$update records set data='{"rep":"محمد","boss":1}' where id='r3'$$), 'rows:1');
+select pg_temp.expect('rep upsert on invoice boss edited is rejected (not silent)', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','invoices','r3','{"rep":"محمد","x":2}') on conflict (company_id,kind,id) do update set data=excluded.data$$), 'denied');
 select pg_temp.expect('rep soft-deletes', pg_temp.run('rep', $$update records set deleted=true where id='r1'$$), 'denied');
 select pg_temp.expect('rep hard-deletes', pg_temp.run('rep', $$delete from records where id='r1'$$), 'rows:0');
 select pg_temp.expect('rep adds new item', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','items','it9','{"sellPrice":1}')$$), 'denied');
@@ -87,3 +90,18 @@ create or replace function pg_temp.run_as(uid text, q text) returns text languag
 begin perform set_config('test.uid', uid, true); execute 'set local role authenticated'; execute q; reset role; return 'ok';
 exception when others then reset role; return 'denied'; end $f$;
 select pg_temp.expect('21st pending request blocked', pg_temp.run_as('00000000-0000-0000-0001-000000000099', $$insert into pos_requests (company_id, name) values ('11111111-1111-1111-1111-111111111111', 'spam')$$), 'denied');
+
+-- تعديلات المندوب المرفوضة: المندوب بيكتب بس، المدير بيقرا وبيمسح، والغريب ولا شي
+select pg_temp.expect('rep sends rejected edit', pg_temp.run('rep', $$insert into rejected_edits(company_id,kind,rec_id,data,rep) values ('11111111-1111-1111-1111-111111111111','invoices','own1','{"no":1}','محمد')$$), 'rows:1');
+select pg_temp.expect('rep sends rejected delete', pg_temp.run('rep', $$insert into rejected_edits(company_id,kind,rec_id,data,rep) values ('11111111-1111-1111-1111-111111111111','vouchers','v1',null,'محمد')$$), 'rows:1');
+select pg_temp.expect('rep cannot read rejected edits', pg_temp.run('rep', $$select count(*)::text from rejected_edits$$), '0');
+select pg_temp.expect('rep cannot delete rejected edits', pg_temp.run('rep', $$delete from rejected_edits$$), 'rows:0');
+select pg_temp.expect('rep cannot fake sender', pg_temp.run('rep', $$insert into rejected_edits(company_id,kind,rec_id,created_by) values ('11111111-1111-1111-1111-111111111111','invoices','x','00000000-0000-0000-0000-00000000000a')$$), 'denied');
+select pg_temp.expect('rejected edit: only invoices/vouchers', pg_temp.run('rep', $$insert into rejected_edits(company_id,kind,rec_id) values ('11111111-1111-1111-1111-111111111111','items','it1')$$), 'denied');
+select pg_temp.expect('stranger cannot send rejected edit', pg_temp.run('x', $$insert into rejected_edits(company_id,kind,rec_id) values ('11111111-1111-1111-1111-111111111111','invoices','z')$$), 'denied');
+select pg_temp.expect('owner reads rejected edits', pg_temp.run('boss', $$select count(*)::text from rejected_edits$$), '2');
+select pg_temp.expect('stranger reads no rejected edits', pg_temp.run('x', $$select count(*)::text from rejected_edits$$), '0');
+select pg_temp.expect('owner deletes rejected edit', pg_temp.run('boss', $$delete from rejected_edits where rec_id='own1'$$), 'rows:1');
+
+-- ping: أي حدا (حتى بلا دخول) بيقدر يناديها، وبترجّع 1 بس
+set role anon; select pg_temp.expect('anon can ping', (select public.ping())::text, '1'); reset role;
