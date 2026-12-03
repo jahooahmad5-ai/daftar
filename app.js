@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.43';
+const APP_VERSION = '7.44';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -274,10 +274,10 @@ function engine() {
   });
   if (r2(openVal)) E.push({ id: 'open-stock', no: '—', date: sd, desc: 'بضاعة أول المدة', src: 'stock', lines: [{ acc: 'inventory', dr: r2(openVal), cr: 0 }, { acc: 'capital', dr: 0, cr: r2(openVal) }] });
 
-  // كلفة المادة إذا انباعت وما في كلفة بالمستودع (انباعت قبل ما تنشرى): سعر الشراء بالبطاقة،
-  // وإذا ما في: سعر المبيع − 20٪ — بدل ما تنحسب صفر ويطلع كل المبيع ربح
+  // كلفة القطع يلي انباعت وما في منها بالمستودع (الكمية راحت عالسالب — يعني في فاتورة شراء ما انعملت):
+  // سعر الشراء بالبطاقة، وإذا ما في: آخر كلفة معروفة، وإذا ما في: سعر المبيع − 20٪ — بدل ما تنحسب صفر ويطلع كل المبيع ربح
   const IT = new Map(db.items.map(it => [it.id, it]));
-  const estCost = (id, unitVal) => { const it = IT.get(id) || {}; return num(it.buyPrice) || r2(num(it.sellPrice) * AUTO_BUY) || unitVal * AUTO_BUY; };
+  const estCost = (id, unitVal, avg) => { const it = IT.get(id) || {}; return num(it.buyPrice) || (avg > 0 ? avg : 0) || r2(num(it.sellPrice) * AUTO_BUY) || unitVal * AUTO_BUY; };
   // الفواتير والنقل سوا بترتيب الوقت (النقل ما إله «early»)
   const docs = [...db.invoices, ...(db.transfers || []).filter(t => t && Array.isArray(t.lines) && t.from && t.to).map(t => ({ ...t, _tr: 1 }))]
     .sort((a, b) => String(a.date).localeCompare(String(b.date)) || (b.early ? 1 : 0) - (a.early ? 1 : 0) || (a.created || 0) - (b.created || 0));
@@ -307,9 +307,16 @@ function engine() {
     for (const l of inv.lines) {
       const s = S(l.item), q = num(l.qty), val = q * num(l.price) * f * k;
       const mv = { item: l.item, date: inv.date, kind: inv.type, label, ref: inv.id, party: inv.party, in: 0, out: 0, price: num(l.price) * k, val, cost: 0 };
-      if (inv.type === 'sale' || inv.type === 'saleReturn') {
+      if (inv.type === 'sale' && q > 0) {
+        // القطع الموجودة بالمستودع بالمتوسط المرجّح، والناقصة (يلي بتنزّل الكمية تحت الصفر) بسعر الشراء
+        const have = s.avg > 0 ? Math.max(0, Math.min(q, s.qty)) : 0, miss = q - have;
+        mv.cost = have * s.avg;
+        if (miss > 1e-9) { const u = estCost(l.item, val / q, s.avg); mv.cost += miss * u; mv.est = r2(miss); mv.estPrice = u; }
+        s.qty -= q; mv.out = q; mvLoc(s, where, -q);
+      }
+      else if (inv.type === 'sale' || inv.type === 'saleReturn') {
         let c = s.avg;
-        if (!(c > 0) && q) { c = estCost(l.item, val / q); mv.est = true; }
+        if (!(c > 0) && q) { c = estCost(l.item, val / q, 0); mv.est = r2(Math.abs(q)); mv.estPrice = c; }
         mv.cost = q * c;
         if (inv.type === 'sale') { s.qty -= q; mv.out = q; mvLoc(s, where, -q); } else { s.qty += q; mv.in = q; mvLoc(s, where, q); }
       }
