@@ -12,6 +12,7 @@ function sellerHome(view) {
     <a href="#/invoices?t=sale" class="q"><i>📋</i>فواتيري</a>
     <a href="#/vouchers?new=receipt" class="q"><i>📥</i>قبض من زبون</a>
     <a href="#/vouchers" class="q"><i>🧾</i>سنداتي</a>
+    ${carOn(myRep()) ? '<a href="#/car" class="q"><i>🚚</i>بضاعتي</a>' : ''}
   </div>
   <div class="kpis">${kpi('مبيعات اليوم', fmt(r2(tot)) + ' ' + esc(cur()))}${kpi('عدد فواتير اليوم', mine.length)}${kpi('مقبوضات اليوم', fmt(r2(db.vouchers.filter(v => v.type === 'receipt' && v.date === t && v.rep === myRep() && !v.inv).reduce((x, v) => x + num(v.amount) * docRate(v), 0))) + ' ' + esc(cur()))}</div>
   ${myBox() ? `<p class="muted" style="text-align:center">💰 ${esc(myBox().name)}</p>` : `<p class="bad" style="text-align:center">${NO_BOX}</p>`}
@@ -97,7 +98,7 @@ V.home = (id, q, view) => {
   </div>
   ${(() => { const n = outboxDocs().length; return n ? `<a class="card ob-home" href="#/outbox">📤 <b>${n} رسالة من المندوب</b> بانتظار تنبعت للزباين من موبايلك ← <u>افتح</u></a>` : ''; })()}
   ${(() => { const n = debtors().filter(promiseDue).length; return n ? `<a class="card ob-home" href="#/debts?f=due">📅 <b>${n} زبون</b> موعد دفعتهم اليوم أو فات ← <u>الديون</u></a>` : ''; })()}
-  ${(() => { const bx = postable().filter(a => a.repBox); return bx.length ? `<div class="card"><h3>💰 صناديق المندوبين</h3>${table(['الصندوق', 'الرصيد', ''], bx.map(a => `<tr><td>${esc(a.name)}</td><td class="n">${fmt(bal(a.id))} ${esc(cur())}</td><td><button class="btn pri" data-act="takeBox" data-id="${a.id}">📥 استلام</button></td></tr>`).join(''))}</div>` : ''; })()}
+  ${(() => { const bx = postable().filter(a => a.repBox); return bx.length ? `<div class="card"><h3>💰 صناديق المندوبين</h3>${table(['الصندوق', 'الرصيد', ''], bx.map(a => `<tr><td>${esc(a.name)}</td><td class="n">${fmt(bal(a.id))} ${esc(cur())}</td><td><button class="btn pri" data-act="takeBox" data-id="${a.id}">📥 استلام</button> <a class="btn" href="#/car/${encodeURIComponent(a.repBox)}">🚚 ${carOn(a.repBox) ? 'السيارة' : 'سيارة؟'}</a></td></tr>`).join(''))}</div>` : ''; })()}
   ${posTodayCard()}
   <div class="cols2">
     <div class="card"><h3>آخر الفواتير${db.invoices.some(i => i.rep) ? ' (من موبايلك)' : ''}</h3>${table(['الرقم', 'النوع', 'التاريخ', 'الطرف', 'الصافي', 'زاد عالحساب'],

@@ -7,7 +7,7 @@
 const Cloud = (() => {
   const SKEY = 'daftar-cloud-v1';
   const DBKEY = 'daftar-db-v1';
-  const KINDS = ['accounts', 'items', 'groups', 'invoices', 'vouchers', 'entries'];
+  const KINDS = ['accounts', 'items', 'groups', 'invoices', 'vouchers', 'entries', 'transfers'];
   let st = (() => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } })();
   st.dirty = st.dirty || {};
   let snap = null, busy = false, lastErr = '', debounce = null;
@@ -21,7 +21,7 @@ const Cloud = (() => {
   /* ---------- تتبّع التغييرات ---------- */
   function recs() {
     const m = {};
-    for (const k of KINDS) for (const r of db[k]) m[k + '/' + r.id] = JSON.stringify(r);
+    for (const k of KINDS) for (const r of db[k] || (db[k] = [])) m[k + '/' + r.id] = JSON.stringify(r);
     m['settings/main'] = JSON.stringify(db.settings);
     m['seq/main'] = JSON.stringify(db.seq);
     return m;

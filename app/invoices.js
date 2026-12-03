@@ -128,7 +128,9 @@ V.invoice = (id, q, view) => {
   const st = engine().stock;
   const items = [...db.items].sort(byCode);
   const itemById = id => items.find(x => x.id === id);
-  const stockOf = it => (st[it.id] ? st[it.id].qty : num(it.openQty));
+  // المكان يلي بتطلع منه البضاعة: سيارة المندوب (إذا مشغّلة) أو المحل
+  const invLoc = locOf({ type: inv.type, rep: inv.rep || (isSeller() ? myRep() : ''), created: inv.created || Date.now(), date: inv.date || today() });
+  const stockOf = it => (st[it.id] ? r2(st[it.id].loc[invLoc] || 0) : (invLoc === SHOP ? num(it.openQty) : 0));
 
   // فاتورة المبيع: «نقدي/آجل» و«الدفعة» فوق، جنب «مراجعة» (مش جوّا «تعديل»)
   const payTop = inv.type === 'sale';
@@ -781,6 +783,20 @@ V.invoice = (id, q, view) => {
         return toast(priceBadMsg(it.name, t.sellPrice, t.buyPrice) + ' — كبّس ✏️ جنب المادة', 1);
       }
       lines.forEach(l => { const it = db.items.find(x => x.id === l.item); if (it) fillPrices(it, toBase(l.price)); });
+    }
+    // سيارة المندوب: بيبيع أكتر من اللي معه؟ تنبيه (أو منع إذا المدير مختار هيك)
+    if (invLoc !== SHOP && inv.type === 'sale') {
+      const need = {}, had = {};
+      inv.lines.forEach(l => { if (l.item && num(l.qty) > 0) need[l.item] = (need[l.item] || 0) + num(l.qty); });
+      if (orig && locOf(orig) === invLoc) orig.lines.forEach(l => { had[l.item] = (had[l.item] || 0) + num(l.qty); });
+      const over = Object.keys(need).map(id => ({ it: db.items.find(x => x.id === id), need: need[id], av: r2(((st[id] && st[id].loc[invLoc]) || 0) + (had[id] || 0)) }))
+        .filter(x => x.it && x.need > x.av + 1e-9);
+      if (over.length) {
+        const msg = over.map(x => `• ${x.it.name}: بالفاتورة ${fmt(x.need)} — بالسيارة ${fmt(Math.max(0, x.av))}`).join('\n');
+        const cn = invLoc.slice(4), c = cars()[cn] || {};
+        if (isSeller() && c.block === '1') return toast(`🚫 ما معك كفاية بالسيارة:\n${msg}`, 1);
+        if (!confirm(`⚠️ ${isSeller() ? 'هالكمية أكتر من اللي معك بالسيارة' : `هالكمية أكتر من اللي بسيارة ${cn}`}:\n${msg}\n\nبدك تكمّل؟`)) return;
+      }
     }
     const out = { ...inv, date: val('date'), pay, party, cashAcc: pay === 'cash' ? cashAcc : '', cur: inv.cur, rate: inv.cur === 'fx' ? rate() : '', discount: num(val('discount')), addition: num(val('addition')), addNote: val('addNote').trim(), note: val('note'), lines };
     if (!orig) {

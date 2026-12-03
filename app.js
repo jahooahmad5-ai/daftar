@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.41';
+const APP_VERSION = '7.42';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -126,7 +126,7 @@ function seed() {
     version: 1,
     settings: { company: 'اسم المنشأة', address: '', phone: '', currency: 'ل.س', currencyName: 'ليرة سورية', currency2: '$', currency2Name: 'دولار أمريكي', rate: '', showOld: '1', oldFactor: 100, paperWidth: '80', receiptFooter: '', startDate: new Date().getFullYear() + '-01-01' },
     accounts: DEF_ACCOUNTS.map(([id, code, name, type, parent, group]) => ({ id, code, name, type, parent, group: !!group, sys: true })),
-    items: [], groups: [], invoices: [], vouchers: [], entries: [], seq: {},
+    items: [], groups: [], invoices: [], vouchers: [], entries: [], transfers: [], seq: {},
   };
 }
 function load() {
@@ -244,16 +244,32 @@ const invTotals = inv => {
   const disc = r2(num(inv.discount)), add = r2(num(inv.addition));
   return { gross, disc, add, net: r2(gross - disc + add) };
 };
+/* ---- سيارة المندوب: البضاعة يلي معه ----
+   db.settings.cars = { 'اسم المندوب': { since: وقت التشغيل, block: '1' (منع البيع أكتر من اللي معه) } }
+   فواتير المندوب (من وقت ما انشغّلت سيارته) بتنقص من بضاعة سيارته، وغيرها من المحل.
+   النقل بين المحل والسيارة ما إله قيد (نفس البضاعة ونفس الكلفة) — بس «عجز» (loss) بيطلع من المخزون على الكلفة */
+const SHOP = 'shop', LOSS = 'loss';
+const carKey = name => 'car:' + name;
+const cars = () => (db.settings.cars && typeof db.settings.cars === 'object' ? db.settings.cars : {});
+const carNames = () => Object.keys(cars());
+const locOf = inv => {
+  const c = inv && inv.rep && cars()[inv.rep];
+  if (!c || (inv.type !== 'sale' && inv.type !== 'saleReturn')) return SHOP;
+  const t = num(inv.created) || Date.parse(inv.date + 'T23:59') || 0;
+  return t >= num(c.since) && (!c.until || t < num(c.until)) ? carKey(inv.rep) : SHOP;
+};
+const locName = k => (k === SHOP ? 'المحل' : k === LOSS ? 'عجز (خسارة)' : String(k || '').startsWith('car:') ? 'سيارة ' + String(k).slice(4) : '؟');
 function engine() {
   if (_eng) return _eng;
   const E = [], stock = {}, moves = [];
-  const S = id => stock[id] || (stock[id] = { qty: 0, avg: 0 });
+  const S = id => stock[id] || (stock[id] = { qty: 0, avg: 0, loc: {} });
+  const mvLoc = (s, k, d) => { s.loc[k] = r2((s.loc[k] || 0) + d); };
   const sd = db.settings.startDate;
 
   let openVal = 0;
   db.items.forEach(it => {
     const q = num(it.openQty), c = num(it.openCost), s = S(it.id);
-    s.qty = q; s.avg = c;
+    s.qty = q; s.avg = c; if (q) mvLoc(s, SHOP, q);
     if (q) { moves.push({ item: it.id, date: sd, kind: 'open', label: 'رصيد أول المدة', in: q, out: 0, price: c, val: q * c, cost: q * c }); openVal += q * c; }
   });
   if (r2(openVal)) E.push({ id: 'open-stock', no: '—', date: sd, desc: 'بضاعة أول المدة', src: 'stock', lines: [{ acc: 'inventory', dr: r2(openVal), cr: 0 }, { acc: 'capital', dr: 0, cr: r2(openVal) }] });
@@ -262,8 +278,24 @@ function engine() {
   // وإذا ما في: سعر المبيع − 20٪ — بدل ما تنحسب صفر ويطلع كل المبيع ربح
   const IT = new Map(db.items.map(it => [it.id, it]));
   const estCost = (id, unitVal) => { const it = IT.get(id) || {}; return num(it.buyPrice) || r2(num(it.sellPrice) * AUTO_BUY) || unitVal * AUTO_BUY; };
-  const invs = [...db.invoices].sort((a, b) => a.date.localeCompare(b.date) || (b.early ? 1 : 0) - (a.early ? 1 : 0) || (a.created || 0) - (b.created || 0));
-  for (const inv of invs) {
+  // الفواتير والنقل سوا بترتيب الوقت (النقل ما إله «early»)
+  const docs = [...db.invoices, ...(db.transfers || []).filter(t => t && Array.isArray(t.lines) && t.from && t.to).map(t => ({ ...t, _tr: 1 }))]
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)) || (b.early ? 1 : 0) - (a.early ? 1 : 0) || (a.created || 0) - (b.created || 0));
+  for (const inv of docs) {
+    if (inv._tr) {
+      // نقل بضاعة: من مكان لمكان (بلا قيد)، أو عجز: بيطلع من المخزون على الكلفة
+      const lossTo = inv.to === LOSS, lab = `نقل بضاعة رقم ${inv.no}: ${locName(inv.from)} ← ${locName(inv.to)}`;
+      let lc = 0;
+      for (const l of inv.lines || []) {
+        const s = S(l.item), q = num(l.qty); if (!q) continue;
+        mvLoc(s, inv.from, -q);
+        if (lossTo) { s.qty -= q; lc += q * s.avg; moves.push({ item: l.item, date: inv.date, kind: 'loss', label: lab, tref: inv.id, in: 0, out: q, price: s.avg, val: q * s.avg, cost: q * s.avg }); }
+        else { mvLoc(s, inv.to, q); moves.push({ item: l.item, date: inv.date, kind: 'transfer', label: `${lab} (${fmt(q)})`, tref: inv.id, in: 0, out: 0, moved: q, from: inv.from, to: inv.to, price: 0, val: 0, cost: 0 }); }
+      }
+      if (lossTo && r2(lc)) E.push({ id: 'tr-' + inv.id, no: inv.no, date: inv.date, desc: `عجز بضاعة (${locName(inv.from)}) — نقل رقم ${inv.no}${inv.note ? ' — ' + inv.note : ''}`, src: 'transfer', ref: inv.id, lines: [{ acc: 'cogs', dr: r2(lc), cr: 0 }, { acc: 'inventory', dr: 0, cr: r2(lc) }] });
+      continue;
+    }
+    const where = locOf(inv);
     const { gross, net: netDoc } = invTotals(inv);
     const f = gross ? netDoc / gross : 1;
     const k = docRate(inv), net = netDoc * k;
@@ -279,14 +311,15 @@ function engine() {
         let c = s.avg;
         if (!(c > 0) && q) { c = estCost(l.item, val / q); mv.est = true; }
         mv.cost = q * c;
-        if (inv.type === 'sale') { s.qty -= q; mv.out = q; } else { s.qty += q; mv.in = q; }
+        if (inv.type === 'sale') { s.qty -= q; mv.out = q; mvLoc(s, where, -q); } else { s.qty += q; mv.in = q; mvLoc(s, where, q); }
       }
-      else if (inv.type === 'purchaseReturn') { mv.cost = q * s.avg; s.qty -= q; mv.out = q; }
+      else if (inv.type === 'purchaseReturn') { mv.cost = q * s.avg; s.qty -= q; mv.out = q; mvLoc(s, SHOP, -q); }
       else if (inv.type === 'purchase') {
         const nq = s.qty + q;
         s.avg = (s.qty > 0 && nq > 0) ? (s.qty * s.avg + val) / nq : (q ? val / q : s.avg);
-        s.qty = nq; mv.in = q; mv.cost = val;
+        s.qty = nq; mv.in = q; mv.cost = val; mvLoc(s, SHOP, q);
       }
+      if (where !== SHOP) mv.loc = where;
       cost += mv.cost; moves.push(mv);
     }
     if (inv.type === 'sale') { add(party, net, 0); add('sales', 0, net); add('cogs', cost, 0); add('inventory', 0, cost); }

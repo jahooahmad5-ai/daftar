@@ -126,12 +126,15 @@ V.report = (type, q, view) => {
     filters = [{ k: 'g', l: 'المجموعة', t: 'select', opts: [['', 'كل المجموعات'], ...grpOpts().slice(1)] }];
     const st = engine().stock; let tc = 0, ts = 0;
     const gids = q.g ? new Set(grpDesc(q.g)) : null;
+    // إذا في سيارات مندوبين: عمود للمحل وعمود لكل سيارة (الكمية = مجموعهن)
+    const locs = [...new Set(Object.values(st).flatMap(s => Object.keys(s.loc || {}).filter(k => k !== SHOP && Math.abs(s.loc[k]) > 1e-9)).concat(activeCars().map(carKey)))];
+    const locCols = locs.length ? [SHOP, ...locs] : [];
     const rows = [...db.items].sort(byCode).filter(i => !gids || gids.has(i.group)).map(i => {
-      const s = st[i.id] || { qty: 0, avg: 0 }, c = s.qty * s.avg, sv = s.qty * num(i.sellPrice); tc += c; ts += sv;
-      return `<tr><td class="n">${esc(i.code)}</td><td>${esc(i.name)}</td><td>${esc(i.unit || '')}</td><td class="n">${fmt(s.qty)}</td><td class="n">${fmt(s.avg)}</td><td class="n">${fmt(c)}</td><td class="n">${fmt(i.sellPrice)}</td><td class="n">${fmt(sv)}</td></tr>`;
+      const s = st[i.id] || { qty: 0, avg: 0, loc: {} }, c = s.qty * s.avg, sv = s.qty * num(i.sellPrice); tc += c; ts += sv;
+      return `<tr><td class="n">${esc(i.code)}</td><td>${esc(i.name)}</td><td>${esc(i.unit || '')}</td>${locCols.map(k => `<td class="n">${fmt((s.loc || {})[k] || 0)}</td>`).join('')}<td class="n">${fmt(s.qty)}</td><td class="n">${fmt(s.avg)}</td><td class="n">${fmt(c)}</td><td class="n">${fmt(i.sellPrice)}</td><td class="n">${fmt(sv)}</td></tr>`;
     }).join('');
-    body = table(['الرمز', 'المادة', 'الوحدة', 'الكمية', 'متوسط الكلفة', 'القيمة بالكلفة', 'سعر المبيع', 'القيمة بسعر المبيع'], rows,
-      `<tr><td colspan="5">الإجمالي</td><td class="n">${fmt(tc)}</td><td></td><td class="n">${fmt(ts)}</td></tr>`);
+    body = table(['الرمز', 'المادة', 'الوحدة', ...locCols.map(k => esc(locName(k))), locCols.length ? 'المجموع' : 'الكمية', 'متوسط الكلفة', 'القيمة بالكلفة', 'سعر المبيع', 'القيمة بسعر المبيع'], rows,
+      `<tr><td colspan="${5 + locCols.length}">الإجمالي</td><td class="n">${fmt(tc)}</td><td></td><td class="n">${fmt(ts)}</td></tr>`);
   }
 
   if (type === 'itemcard') {
