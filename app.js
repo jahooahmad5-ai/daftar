@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.39';
+const APP_VERSION = '7.40';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1170,6 +1170,71 @@ function waOutboxBar() {
   bar.style.top = document.getElementById('posReqBar') ? '120px' : '10px';
   bar.innerHTML = `<b>📤 في ${n} رسالة من المندوب لتنبعت للزباين</b><div><button class="btn pri">افتح</button></div>`;
 }
+/* ---- تعديلات المندوب يلي انرفضت (المدير كان عدّل نفس الفاتورة قبله): بتوصل للمدير يقرّر ---- */
+function rejectsBar() {
+  let bar = document.getElementById('rejBar');
+  const n = isSeller() || window.__tabInactive || !window.Cloud ? 0 : Cloud.rejects().length;
+  if (!n || /^#\/rejects/.test(location.hash)) { if (bar) bar.remove(); return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'rejBar'; document.body.appendChild(bar); bar.onclick = () => { bar.remove(); go('#/rejects'); }; }
+  let y = 10; ['posReqBar', 'waOutBar'].forEach(b => { const e = document.getElementById(b); if (e) y += e.offsetHeight + 8; });
+  bar.style.top = y + 'px';
+  bar.innerHTML = `<b>⚠️ ${n === 1 ? 'في تعديل من المندوب ما انقبل' : `في ${n} تعديلات من المندوب ما انقبلت`} — شوفه وقرّر</b><div><button class="btn pri">افتح</button></div>`;
+}
+const rejDocName = (kind, d) => (kind === 'invoices' ? INV_TYPES[d.type] || 'فاتورة' : d.type === 'receipt' ? 'سند قبض' : 'سند دفع') + ' رقم ' + d.no;
+// مقارنة: النسخة يلي عندك ↔ تعديل المندوب (بس الخانات يلي تغيّرت)
+function rejDiff(kind, a, b) {
+  const nm = id => { const x = id && acc(id); return x ? x.name : (id ? '؟' : '—'); };
+  const itn = id => { const x = db.items.find(i => i.id === id); return x ? x.name : '؟'; };
+  const PAY = { cash: 'نقدي', credit: 'آجل' };
+  const f = kind === 'invoices'
+    ? [['التاريخ', d => d.date], ['الزبون', d => nm(d.party)], ['الدفع', d => PAY[d.pay] || d.pay], ['الصندوق', d => d.pay === 'cash' ? nm(d.cashAcc) : '—'],
+      ['الحسم', d => fmt(d.discount)], ['الإضافة', d => fmt(d.addition)], ['ملاحظة', d => d.note || ''], ['المجموع', d => `${fmt(invTotals(d).net)} ${docSym(d)}`]]
+    : [['التاريخ', d => d.date], ['الحساب', d => nm(d.acc)], ['الصندوق', d => nm(d.cashAcc)], ['المبلغ', d => `${fmt(d.amount)} ${docSym(d)}`], ['ملاحظة', d => d.note || '']];
+  const rows = [];
+  f.forEach(([l, g]) => { const x = String(g(a) ?? ''), y = String(g(b) ?? ''); if (x !== y) rows.push(`<tr><td>${esc(l)}</td><td>${esc(x)}</td><td class="rej-new">${esc(y)}</td></tr>`); });
+  if (kind === 'invoices') {
+    const sum = d => { const m = new Map(); (d.lines || []).forEach(l => { const o = m.get(l.item) || { q: 0, p: num(l.price) }; o.q += num(l.qty); m.set(l.item, o); }); return m; };
+    const A = sum(a), B = sum(b);
+    [...new Set([...A.keys(), ...B.keys()])].forEach(k => {
+      const s = o => (o ? `${fmt(o.q)} × ${fmt(o.p)}` : '— (مو موجودة)'), x = s(A.get(k)), y = s(B.get(k));
+      if (x !== y) rows.push(`<tr><td>📦 ${esc(itn(k))}</td><td>${esc(x)}</td><td class="rej-new">${esc(y)}</td></tr>`);
+    });
+  }
+  return rows.length ? table(['', 'عندك هلق', 'تعديل المندوب'], rows.join(''), '', 'rej-tbl') : '<p class="muted">ما في فرق بالأرقام (تغيّرت تفاصيل صغيرة بس).</p>';
+}
+V.rejects = (id, q, view) => {
+  const list = window.Cloud ? Cloud.rejects() : [];
+  const card = (x, i) => {
+    const cur = db[x.kind].find(d => d.id === x.id), d = x.data || cur;
+    const what = !x.data ? `<p class="bad">المندوب حاول <b>يحذف</b> هالـ${x.kind === 'invoices' ? 'فاتورة' : 'سند'}.</p>`
+      : !cur ? '<p class="bad">إنت كنت حاذفها — إذا اعتمدت تعديله بترجع.</p>'
+      : rejDiff(x.kind, cur, x.data);
+    return `<div class="card rej-row"><b>${esc(rejDocName(x.kind, d))}</b> <small class="muted">· مندوب: ${esc(x.rep || '؟')}${x.at && !isNaN(new Date(x.at)) ? ' · ' + esc(new Date(x.at).toLocaleString('sv-SE').slice(0, 16)) : ''}</small>
+      ${what}
+      <div class="acts"><button class="btn pri" data-act="ok" data-id="${i}">✓ اعتمد تعديله</button><button class="btn" data-act="no" data-id="${i}">✕ تجاهل (خلّي نسختي)</button></div></div>`;
+  };
+  view.innerHTML = head('⚠️ تعديلات المندوب يلي ما انقبلت', '<a class="btn" href="#/">رجوع</a>') +
+    (list.length ? `<p class="muted">المندوب عدّل هدول وهو بلا نت، بس إنت كنت عدّلتهن قبله (أو مو مسموحله)، فالسيرفر رفض تعديله وضلّت نسختك. شوف الفرق وقرّر.</p>${list.map(card).join('')}`
+      : '<div class="card"><p class="muted">✅ ما في شي بانتظارك.</p></div>');
+  onAct(view, {
+    ok: async (i, b) => {
+      const x = list[+i]; if (!x) return; b.disabled = true;
+      const arr = db[x.kind], k = arr.findIndex(d => d.id === x.id);
+      if (!x.data) { if (k >= 0) arr.splice(k, 1); }
+      else if (k >= 0) { const o = arr[k]; Object.keys(o).forEach(f => delete o[f]); Object.assign(o, x.data); }
+      else arr.push(x.data);
+      save();
+      try { await Cloud.rejDone(x); } catch (e) { /* بينشال لحاله بالمزامنة الجاية (صار نفس الموجود) */ }
+      toast('✓ اعتمدنا تعديل المندوب'); route();
+    },
+    no: async (i, b) => {
+      const x = list[+i]; if (!x) return; b.disabled = true;
+      try { await Cloud.rejDone(x); toast('تمام — ضلّت نسختك'); } catch (e) { toast('ما زبط (تأكد من النت): ' + e.message, 1); }
+      route();
+    },
+  });
+  rejectsBar();
+};
 V.outbox = (id, q, view) => {
   const list = outboxDocs();
   const row = ({ kind, d }, i) => {

@@ -111,14 +111,72 @@ const Cloud = (() => {
         let bad = 0;
         for (const r of part) {
           try { await up([r]); }
-          catch (e2) { if (!denied(e2)) throw e2; bad++; delete st.dirty[r.kind + '/' + r.id]; sent[r.kind + '/' + r.id] = undefined; }
+          catch (e2) {
+            if (!denied(e2)) throw e2;
+            bad++; delete st.dirty[r.kind + '/' + r.id]; sent[r.kind + '/' + r.id] = undefined;
+            // موبايل المندوب: تعديله المرفوض ما بيضيع — بيوصل للمدير يشوفه ويقرّر
+            if (!st.owner && (r.kind === 'invoices' || r.kind === 'vouchers')) queueReject(r);
+          }
         }
-        if (bad) { st.lastPull = null; saveSt(); toast(`⚠️ ${bad} تعديل ما انقبل بالسحابة (مسموح بس للمدير) — رجّعنا النسخة الأصلية`, 1); }
+        if (bad) {
+          st.lastPull = null; saveSt();
+          toast(`⚠️ ${bad} تعديل ما انقبل بالسحابة (مسموح بس للمدير) — رجّعنا النسخة الأصلية${st.owner ? '' : '، وبعتنا تعديلك للمدير يقرّر'}`, 1);
+        }
       }
     }
     const now = recs();
     keys.forEach(k => { if (now[k] === sent[k]) delete st.dirty[k]; });
     saveSt();
+    if (!st.owner) await sendRejects();
+  }
+  /* ---------- تعديلات المندوب يلي انرفضت ----------
+     المندوب عدّل فاتورته/سنده وهو بلا نت، والمدير كان عدّلها قبله (أو مو إله): السيرفر بيرفض تعديله.
+     بدل ما يضيع: منبعته لجدول لحاله، والمدير بيشوفه على موبايله وبيقرّر (يعتمده أو يتجاهله) */
+  function queueReject(r) {
+    const q = (st.rejQ || []).filter(x => !(x.kind === r.kind && x.id === r.id));
+    q.push({ kind: r.kind, id: r.id, data: r.deleted ? null : r.data, rep: (typeof myRep === 'function' && myRep()) || '' });
+    st.rejQ = q.slice(-50); saveSt();
+  }
+  async function sendRejects() {
+    if (!st.rejQ || !st.rejQ.length) return;
+    const list = st.rejQ.slice();
+    try {
+      await http('/rest/v1/rejected_edits', { method: 'POST', headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify(list.map(x => ({ company_id: st.company, kind: x.kind, rec_id: x.id, data: x.data, rep: String(x.rep || '').slice(0, 60) }))) });
+      st.rejQ = (st.rejQ || []).filter(x => !list.includes(x)); saveSt();
+    } catch (e) { /* ما في نت، أو المدير لسا ما شغّل supabase.sql الجديد — منحاول بالمزامنة الجاية */ }
+  }
+  // موبايل المدير: جيب التعديلات المرفوضة (الأحدث لكل فاتورة/سند)
+  let rejects = [], rejBusy = false;
+  async function rejFetch() {
+    if (rejBusy || !linked() || !st.owner) return;
+    rejBusy = true;
+    try {
+      const rows = await http(`/rest/v1/rejected_edits?company_id=eq.${st.company}&select=id,kind,rec_id,data,rep,created_at&order=id.desc&limit=200`) || [];
+      const seen = {}, out = [], junk = [];
+      for (const r of rows) {
+        const k = r.kind + '/' + r.rec_id;
+        if (seen[k]) { seen[k].ids.push(r.id); continue; }
+        const ok = ['invoices', 'vouchers'].includes(r.kind) && RX_ID.test(String(r.rec_id || ''));
+        const data = ok && r.data != null ? cleanDoc(r.kind, r.data, r.rec_id) : null;
+        const cur = ok ? db[r.kind].find(x => x.id === r.rec_id) : null;
+        // بيانات غريبة، أو حذف لشي مش موجود، أو تعديل صار هو نفسه الموجود: ما في شي تقرّره
+        if (!ok || (r.data != null && !data) || (!data && !cur) || (data && cur && same(data, cur))) { junk.push(r.id); seen[k] = { ids: junk }; continue; }
+        const x = { ids: [r.id], kind: r.kind, id: r.rec_id, data, rep: txt(r.rep, 60), at: r.created_at };
+        seen[k] = x; out.push(x);
+      }
+      if (junk.length) rejDel(junk).catch(() => {});
+      rejects = out;
+    } catch (e) { /* الجدول لسا ما انعمل — ما في شي نبيّنه */ }
+    rejBusy = false;
+    if (typeof rejectsBar === 'function') rejectsBar();
+  }
+  const rejDel = ids => http(`/rest/v1/rejected_edits?company_id=eq.${st.company}&id=in.(${ids.map(Number).filter(Number.isFinite).join(',')})`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+  // المدير قرّر: منشيله من السحابة ومن القائمة
+  async function rejDone(x) {
+    await rejDel(x.ids);
+    rejects = rejects.filter(r => r !== x);
+    if (typeof rejectsBar === 'function') rejectsBar();
   }
   // مقارنة بغض النظر عن ترتيب المفاتيح (السيرفر بيرجّع المفاتيح بترتيب تاني)
   const canon = v => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']'
@@ -303,7 +361,7 @@ const Cloud = (() => {
       else pullLater = true;
       st.lastSync = Date.now(); lastErr = ''; saveSt();
       if (changed) refreshView();
-      if (st.owner) { posNotify(); if (typeof waOutboxBar === 'function') waOutboxBar(); if (!pullLater) cloudBackup(); } // النسخة بعد ما ننزّل كل شي (مش وإنت جوّا فاتورة)
+      if (st.owner) { posNotify(); rejFetch(); if (typeof waOutboxBar === 'function') waOutboxBar(); if (!pullLater) cloudBackup(); } // النسخة بعد ما ننزّل كل شي (مش وإنت جوّا فاتورة)
       if (manual) toast('تمت المزامنة ✓');
     } catch (e) {
       lastErr = e.message;
@@ -690,7 +748,7 @@ const Cloud = (() => {
 
   // عضو بشركة مش صاحبها (متل المندوب) = وضع البيّاع تلقائياً على موبايله
   if (typeof applySellerUI === 'function') setTimeout(() => { applySellerUI(); route(); }, 0); // كمان شاشة القفل بتحتاج Cloud جاهز
-  return { track, card, sync, pill, reserve, take, posJoin, posCheck, ownerSwitch, posList, posApprove, posRevoke, posNotify, cloudBackup, backupList, backupGet, info: () => ({ bakAt: st.bakAt || 0, bakDay: st.bakDay || '', bakErr: st.bakErr || '',  linked: linked(), pending: pending(), busy, lastSync: st.lastSync, configured: configured(), owner: !!(linked() && st.owner), member: !!(configured() && st.company && !st.owner), company: st.company || '', posReq: st.posReq || null, signedIn: !!st.session, relink: !!st.relink, stash: readStash(), email: st.session?.email || '' }) };
+  return { track, card, sync, pill, reserve, take, posJoin, posCheck, ownerSwitch, posList, posApprove, posRevoke, posNotify, cloudBackup, rejFetch, rejDone, rejects: () => rejects, backupList, backupGet, info: () => ({ bakAt: st.bakAt || 0, bakDay: st.bakDay || '', bakErr: st.bakErr || '',  linked: linked(), pending: pending(), busy, lastSync: st.lastSync, configured: configured(), owner: !!(linked() && st.owner), member: !!(configured() && st.company && !st.owner), company: st.company || '', posReq: st.posReq || null, signedIn: !!st.session, relink: !!st.relink, stash: readStash(), email: st.session?.email || '' }) };
 })();
 window.Cloud = Cloud;
 if (/^#\/settings/.test(location.hash)) route();
