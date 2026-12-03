@@ -260,6 +260,14 @@ create policy rejected_delete on public.rejected_edits for delete to authenticat
   using (public.is_owner(company_id));
 grant select, insert, delete on public.rejected_edits to authenticated;
 
+-- ===================== إبقاء المشروع صاحي =====================
+-- شغلة يومية بـ GitHub (.github/workflows/keepalive.yml) بتنادي هالدالة حتى ما يوقّف Supabase المشروع (الخطة المجانية بعد 7 أيام بلا استعمال)
+-- بترجّع 1 بس — ما بتشوف ولا بتغيّر أي بيانات
+create or replace function public.ping() returns integer
+language sql stable set search_path = public as $$ select 1 $$;
+revoke execute on function public.ping() from public;
+grant execute on function public.ping() to anon, authenticated;
+
 -- ===================== تنظيف الحسابات الوهمية =====================
 -- حساب ما إله شركة، ولا هو عضو، ولا بعت طلب نقطة بيع = حساب وهمي/مهجور:
 --   حسابات نقطة البيع التلقائية (pos-…@pos.daftar.app) بتنمسح بعد يوم، وغيرها بعد 7 أيام

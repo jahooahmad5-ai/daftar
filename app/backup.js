@@ -5,6 +5,9 @@
 /* ------------------------- نسخة احتياطية (للدرايف) ------------------------- */
 const BK_KEY = 'daftar_last_backup';
 // آخر نسخة برّا الموبايل: يا ملف نزّلته/شاركته، يا نسخة السحابة اليومية
+// نسخة «برا السحابة» (تنزيل أو مشاركة لدرايف/واتساب/إيميل) — لحالها: إذا صار شي لحساب السحابة نفسه، هي بتنقذك
+const extBackup = () => { try { return +localStorage.getItem(BK_KEY) || 0; } catch (e) { return 0; } };
+const EXT_EVERY = 7 * 864e5; // التذكير بنسخة برا السحابة: كل أسبوع
 const lastBackup = () => { let t = 0; try { t = +localStorage.getItem(BK_KEY) || 0; } catch (e) { /* */ } return Math.max(t, (window.Cloud && Cloud.info().owner && Cloud.info().bakAt) || 0); };
 const loadXlsx = () => window.XLSX ? Promise.resolve() : new Promise((ok, bad) => {
   const sc = document.createElement('script'); sc.src = 'lib/xlsx.full.min.js'; sc.onload = ok; sc.onerror = () => bad(new Error('ما قدر يحمّل مكتبة Excel')); document.head.appendChild(sc);

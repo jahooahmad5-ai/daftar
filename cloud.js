@@ -31,8 +31,9 @@ const Cloud = (() => {
     const now = recs();
     // منسجّل التغييرات حتى لو انتهى تسجيل الدخول (الشركة لسا مربوطة) — هيك بترتفع أول ما ترجع تسجّل دخول
     if (snap && configured() && st.company) {
-      for (const k in now) if (now[k] !== snap[k]) st.dirty[k] = 1;
-      for (const k in snap) if (!(k in now)) st.dirty[k] = 1;
+      // منسجّل وقت أول تغيير ما ارتفع (حتى ننبّه إذا طوّل)
+      for (const k in now) if (now[k] !== snap[k]) st.dirty[k] = st.dirty[k] || Date.now();
+      for (const k in snap) if (!(k in now)) st.dirty[k] = st.dirty[k] || Date.now();
       saveSt(); if (linked()) schedule(1500);
     }
     snap = now; pill();
@@ -170,6 +171,24 @@ const Cloud = (() => {
     } catch (e) { /* الجدول لسا ما انعمل — ما في شي نبيّنه */ }
     rejBusy = false;
     if (typeof rejectsBar === 'function') rejectsBar();
+  }
+  // موبايل المدير: آخر مرة وصل شي من موبايل كل مندوب (وقت السيرفر)
+  let repSeen = {}, seenBusy = false;
+  async function repSeenFetch() {
+    if (seenBusy || !linked() || !st.owner) return;
+    seenBusy = true;
+    try {
+      const reps = (await posList()).filter(r => r.approved && r.user_id);
+      const out = {};
+      for (const r of reps) {
+        const l = await http(`/rest/v1/records?company_id=eq.${st.company}&updated_by=eq.${encodeURIComponent(r.user_id)}&select=updated_at&order=updated_at.desc&limit=1`);
+        const t = l && l[0] && Date.parse(l[0].updated_at);
+        if (t && (!out[r.name] || t > out[r.name])) out[r.name] = t;
+      }
+      repSeen = out;
+    } catch (e) { /* ما في نت أو الجدول لسا ما انعمل */ }
+    seenBusy = false;
+    if (typeof repSeenFill === 'function') repSeenFill();
   }
   const rejDel = ids => http(`/rest/v1/rejected_edits?company_id=eq.${st.company}&id=in.(${ids.map(Number).filter(Number.isFinite).join(',')})`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
   // المدير قرّر: منشيله من السحابة ومن القائمة
@@ -361,7 +380,7 @@ const Cloud = (() => {
       else pullLater = true;
       st.lastSync = Date.now(); lastErr = ''; saveSt();
       if (changed) refreshView();
-      if (st.owner) { posNotify(); rejFetch(); if (typeof waOutboxBar === 'function') waOutboxBar(); if (!pullLater) cloudBackup(); } // النسخة بعد ما ننزّل كل شي (مش وإنت جوّا فاتورة)
+      if (st.owner) { posNotify(); rejFetch(); repSeenFetch(); if (typeof waOutboxBar === 'function') waOutboxBar(); if (!pullLater) cloudBackup(); } // النسخة بعد ما ننزّل كل شي (مش وإنت جوّا فاتورة)
       if (manual) toast('تمت المزامنة ✓');
     } catch (e) {
       lastErr = e.message;
@@ -391,7 +410,29 @@ const Cloud = (() => {
     else if (lastErr && lastErr !== 'offline') { b.textContent = '⚠️ فشلت آخر مزامنة — كبّس لتعيد'; b.className = 'btn pri sync-btn bad'; }
     else { b.textContent = `☁️ متزامن${st.lastSync ? ' — ' + ago(st.lastSync) : ''}`; b.className = 'btn sync-btn ok'; }
   }
+  /* ---------- تنبيه: شغل ما ارتفع من أكتر من ساعة ----------
+     إذا ضاع الموبايل وهو بلا نت، يلي ما ارتفع بيضيع — منبيّنه بوضوح حتى ينشغّل النت */
+  const STALE = 36e5;
+  function stale() {
+    const docs = Object.keys(st.dirty).filter(k => /^(invoices|vouchers|transfers)\//.test(k));
+    const t = Object.values(st.dirty).filter(v => v > 1);
+    return { n: docs.length || Object.keys(st.dirty).length, docs: docs.length, oldest: t.length ? Math.min(...t) : 0 };
+  }
+  const agoH = ts => { const m = Math.round((Date.now() - ts) / 6e4); return m < 60 ? `${m} دقيقة` : m < 1440 ? `${Math.round(m / 60)} ساعة` : `${Math.round(m / 1440)} يوم`; };
+  function staleBar() {
+    let bar = document.getElementById('staleBar');
+    const s = linked() && pending() ? stale() : null, show = s && s.oldest && Date.now() - s.oldest > STALE;
+    if (!show) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'staleBar'; document.body.appendChild(bar);
+      bar.onclick = e => { if (e.target.closest('[data-a=sync]')) sync(true); };
+    }
+    const seller = typeof isSeller === 'function' && isSeller(), off = !navigator.onLine || lastErr === 'offline';
+    const what = s.docs ? `${s.docs} فاتورة/سند` : `${s.n} تغيير`;
+    bar.innerHTML = `<b>⚠️ في ${what} ما ${seller ? 'وصلوا للمدير' : 'ارتفعوا عالسحابة'} من ${agoH(s.oldest)}</b><br><small>إذا ضاع الموبايل هلق بيضيعوا — ${off ? 'شغّل النت' : 'كبّس مزامنة'}</small><div><button class="btn pri" data-a="sync">🔄 مزامنة هلق</button></div>`;
+  }
   function pill() {
+    staleBar();
     const p = $('#syncPill'); if (!p) { homeBtn(); return; }
     if (!linked()) { p.hidden = true; homeBtn(); return; }
     p.hidden = false;
@@ -748,7 +789,7 @@ const Cloud = (() => {
 
   // عضو بشركة مش صاحبها (متل المندوب) = وضع البيّاع تلقائياً على موبايله
   if (typeof applySellerUI === 'function') setTimeout(() => { applySellerUI(); route(); }, 0); // كمان شاشة القفل بتحتاج Cloud جاهز
-  return { track, card, sync, pill, reserve, take, posJoin, posCheck, ownerSwitch, posList, posApprove, posRevoke, posNotify, cloudBackup, rejFetch, rejDone, rejects: () => rejects, backupList, backupGet, info: () => ({ bakAt: st.bakAt || 0, bakDay: st.bakDay || '', bakErr: st.bakErr || '',  linked: linked(), pending: pending(), busy, lastSync: st.lastSync, configured: configured(), owner: !!(linked() && st.owner), member: !!(configured() && st.company && !st.owner), company: st.company || '', posReq: st.posReq || null, signedIn: !!st.session, relink: !!st.relink, stash: readStash(), email: st.session?.email || '' }) };
+  return { track, card, sync, pill, reserve, take, posJoin, posCheck, ownerSwitch, posList, posApprove, posRevoke, posNotify, cloudBackup, rejFetch, rejDone, rejects: () => rejects, repSeen: () => repSeen, stale: () => stale(), backupList, backupGet, info: () => ({ bakAt: st.bakAt || 0, bakDay: st.bakDay || '', bakErr: st.bakErr || '',  linked: linked(), pending: pending(), busy, lastSync: st.lastSync, configured: configured(), owner: !!(linked() && st.owner), member: !!(configured() && st.company && !st.owner), company: st.company || '', posReq: st.posReq || null, signedIn: !!st.session, relink: !!st.relink, stash: readStash(), email: st.session?.email || '' }) };
 })();
 window.Cloud = Cloud;
 if (/^#\/settings/.test(location.hash)) route();

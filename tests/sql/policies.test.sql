@@ -102,3 +102,6 @@ select pg_temp.expect('stranger cannot send rejected edit', pg_temp.run('x', $$i
 select pg_temp.expect('owner reads rejected edits', pg_temp.run('boss', $$select count(*)::text from rejected_edits$$), '2');
 select pg_temp.expect('stranger reads no rejected edits', pg_temp.run('x', $$select count(*)::text from rejected_edits$$), '0');
 select pg_temp.expect('owner deletes rejected edit', pg_temp.run('boss', $$delete from rejected_edits where rec_id='own1'$$), 'rows:1');
+
+-- ping: أي حدا (حتى بلا دخول) بيقدر يناديها، وبترجّع 1 بس
+set role anon; select pg_temp.expect('anon can ping', (select public.ping())::text, '1'); reset role;

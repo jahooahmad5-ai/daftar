@@ -59,11 +59,13 @@ function fakeCloud(opts = {}) {
       return json(cloud.rejects.slice().sort((a, b) => b.id - a.id));
     }
     if (u.includes('/rest/v1/records') && m === 'POST') {
+      if (opts.failPush) return json({ message: 'boom' }, 500);
       const rows = JSON.parse(q.postData() || '[]');
       // denyIds: السيرفر بيرفض هالسجلات (متل لما المندوب يعدّل فاتورة عدّلها المدير قبله)
       if (opts.denyIds && rows.some(x => opts.denyIds.includes(x.id))) return json({ message: 'new row violates row-level security policy (USING expression) for table "records"' }, 403);
       rows.forEach(x => cloud.pushed.push(x)); return json('', 201);
     }
+    if (u.includes('/rest/v1/records') && m === 'GET' && /updated_by=eq\./.test(u)) return json(opts.repSeen ? [{ updated_at: opts.repSeen }] : []);
     return json([]);
   };
   return cloud;

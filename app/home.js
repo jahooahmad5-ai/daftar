@@ -71,6 +71,7 @@ function posTodayCard() {
       list.length ? `<tr><td colspan="2">المجموع (${list.length} فاتورة)</td><td class="n">${fmt(r2(S))}</td><td class="n">${fmt(r2(P))}</td><td class="n">${fmt(r2(A))}</td></tr>` : '')}</div>`;
 }
 V.home = (id, q, view) => {
+  setTimeout(repSeenFill); // آخر شي وصل من موبايل كل مندوب (من آخر مزامنة)
   if (isSeller()) return sellerHome(view);
   ensureAllRepBoxes();
   const R = rollAll();
@@ -84,7 +85,13 @@ V.home = (id, q, view) => {
   const low = db.items.filter(i => num(i.minQty) > 0 && (st[i.id]?.qty || 0) <= num(i.minQty));
   const recent = db.invoices.filter(i => !i.rep).sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0)).slice(0, 8);
 
-  view.innerHTML = head('الرئيسية', `<button class="btn pri sync-btn" id="homeSync" data-act="sync">🔄 مزامنة</button>${(() => { const lb = lastBackup(), old = Date.now() - lb > 864e5; return `<button class="btn sync-btn ${old ? 'warn pri' : 'ok'}" data-act="backup">💾 نسخة احتياطية${lb ? (old ? ' — صرلها أكتر من يوم' : ' — اليوم ✓') : ' — ما في ولا نسخة'}</button>`; })()}<span class="muted">${today()}</span>`) + `
+  view.innerHTML = head('الرئيسية', `<button class="btn pri sync-btn" id="homeSync" data-act="sync">🔄 مزامنة</button>${(() => {
+    // مع السحابة: النسخة اليومية بتنعمل لحالها، فالتذكير بنسخة «برا السحابة» كل أسبوع (إذا صار شي لحساب السحابة نفسه)
+    if (window.Cloud && Cloud.info().owner) {
+      const ex = extBackup(), old = Date.now() - ex > EXT_EVERY, days = Math.floor((Date.now() - ex) / 864e5);
+      return `<button class="btn sync-btn ${old ? 'warn pri' : 'ok'}" data-act="backup" title="نسخة برا السحابة (درايف، واتساب، إيميل)">💾 ${old ? (ex ? 'صرلك أكتر من أسبوع بلا نسخة برا السحابة' : 'ما في ولا نسخة برا السحابة') : 'نسخة احتياطية — ' + (days < 1 ? 'اليوم ✓' : `من ${days} يوم ✓`)}</button>`;
+    }
+    const lb = lastBackup(), old = Date.now() - lb > 864e5; return `<button class="btn sync-btn ${old ? 'warn pri' : 'ok'}" data-act="backup">💾 نسخة احتياطية${lb ? (old ? ' — صرلها أكتر من يوم' : ' — اليوم ✓') : ' — ما في ولا نسخة'}</button>`; })()}<span class="muted">${today()}</span>`) + `
   <div class="quick">
     <a href="#/invoice/new?type=sale"><i>🧾</i>فاتورة مبيع</a>
     <a href="#/invoice/new?type=purchase"><i>🛒</i>فاتورة شراء</a>
@@ -98,7 +105,7 @@ V.home = (id, q, view) => {
   </div>
   ${(() => { const n = outboxDocs().length; return n ? `<a class="card ob-home" href="#/outbox">📤 <b>${n} رسالة من المندوب</b> بانتظار تنبعت للزباين من موبايلك ← <u>افتح</u></a>` : ''; })()}
   ${(() => { const n = debtors().filter(promiseDue).length; return n ? `<a class="card ob-home" href="#/debts?f=due">📅 <b>${n} زبون</b> موعد دفعتهم اليوم أو فات ← <u>الديون</u></a>` : ''; })()}
-  ${(() => { const bx = postable().filter(a => a.repBox); return bx.length ? `<div class="card"><h3>💰 صناديق المندوبين</h3>${table(['الصندوق', 'الرصيد', ''], bx.map(a => `<tr><td>${esc(a.name)}</td><td class="n">${fmt(bal(a.id))} ${esc(cur())}</td><td><button class="btn pri" data-act="takeBox" data-id="${a.id}">📥 استلام</button> <a class="btn" href="#/car/${encodeURIComponent(a.repBox)}">🚚 ${carOn(a.repBox) ? 'السيارة' : 'سيارة؟'}</a></td></tr>`).join(''))}</div>` : ''; })()}
+  ${(() => { const bx = postable().filter(a => a.repBox); return bx.length ? `<div class="card"><h3>💰 صناديق المندوبين</h3>${table(['الصندوق', 'الرصيد', ''], bx.map(a => `<tr><td>${esc(a.name)}<br><small class="muted rep-seen" data-rep="${esc(a.repBox)}"></small></td><td class="n">${fmt(bal(a.id))} ${esc(cur())}</td><td><button class="btn pri" data-act="takeBox" data-id="${a.id}">📥 استلام</button> <a class="btn" href="#/car/${encodeURIComponent(a.repBox)}">🚚 ${carOn(a.repBox) ? 'السيارة' : 'سيارة؟'}</a></td></tr>`).join(''))}</div>` : ''; })()}
   ${posTodayCard()}
   <div class="cols2">
     <div class="card"><h3>آخر الفواتير${db.invoices.some(i => i.rep) ? ' (من موبايلك)' : ''}</h3>${table(['الرقم', 'النوع', 'التاريخ', 'الطرف', 'الصافي', 'زاد عالحساب'],
@@ -216,3 +223,14 @@ V.accounts = (id, q, view) => {
     },
   });
 };
+
+// تحت صندوق كل مندوب: «آخر شي وصل من موبايله» — إذا طوّل كتير بتعرف إنه موبايله بلا نت (اتصل فيه)
+function repSeenFill() {
+  const seen = window.Cloud && Cloud.repSeen ? Cloud.repSeen() : {};
+  document.querySelectorAll('.rep-seen').forEach(el => {
+    const t = seen[el.dataset.rep]; if (!t) { el.textContent = ''; return; }
+    const m = Math.round((Date.now() - t) / 6e4), txt = m < 2 ? 'هلق' : m < 60 ? `من ${m} دقيقة` : m < 1440 ? `من ${Math.round(m / 60)} ساعة` : `من ${Math.round(m / 1440)} يوم`;
+    el.textContent = `📶 آخر شي وصل من موبايله: ${txt}`;
+    el.classList.toggle('bad', m > 6 * 60);
+  });
+}
