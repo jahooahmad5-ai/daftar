@@ -101,6 +101,7 @@ V.home = (id, q, view) => {
     <a href="#/debts"><i>💳</i>الديون</a>
     <a href="#/report/daysales"><i>📦</i>مبيعات اليوم بالمواد</a>
     <a href="#/report/dayprofit"><i>💰</i>الأرباح اليومية</a>
+    <a href="#/report/soldby"><i>📊</i>قديش انباع</a>
     <a href="#/entry/new"><i>📝</i>قيد يومية</a>
     <a href="#/reports"><i>📊</i>التقارير</a>
   </div>
