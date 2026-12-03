@@ -49,6 +49,16 @@ select pg_temp.expect('number continues from device max', pg_temp.run('boss', $$
 select pg_temp.expect('next number', pg_temp.run('boss', $$select take_no('11111111-1111-1111-1111-111111111111','sale',40)::text$$), '42');
 select pg_temp.expect('stale device still unique', pg_temp.run('rep', $$select take_no('11111111-1111-1111-1111-111111111111','sale',30)::text$$), '43');
 
+-- النسخ الاحتياطية على السحابة: صاحب الشركة بس
+select pg_temp.expect('owner saves backup', pg_temp.run('boss', $$insert into backups(company_id,day,data) values ('11111111-1111-1111-1111-111111111111','2026-01-01','gz:x')$$), 'rows:1');
+select pg_temp.expect('same day not overwritten', pg_temp.run('boss', $$insert into backups(company_id,day,data) values ('11111111-1111-1111-1111-111111111111','2026-01-01','gz:y') on conflict do nothing$$), 'rows:0');
+select pg_temp.expect('owner reads backups', pg_temp.run('boss', $$select count(*)::text from backups$$), '1');
+select pg_temp.expect('rep reads no backups', pg_temp.run('rep', $$select count(*)::text from backups$$), '0');
+select pg_temp.expect('rep writes backup', pg_temp.run('rep', $$insert into backups(company_id,day,data) values ('11111111-1111-1111-1111-111111111111','2026-01-02','gz:z')$$), 'denied');
+select pg_temp.expect('rep deletes backup', pg_temp.run('rep', $$delete from backups$$), 'rows:0');
+select pg_temp.expect('stranger reads no backups', pg_temp.run('x', $$select count(*)::text from backups$$), '0');
+select pg_temp.expect('owner deletes old backup', pg_temp.run('boss', $$delete from backups where day < '2026-02-01'$$), 'rows:1');
+
 -- تنظيف الحسابات الوهمية
 insert into auth.users (id, email, created_at) values
   ('00000000-0000-0000-0000-0000000000d1', 'pos-old@pos.daftar.app', now() - interval '2 days'),   -- وهمي قديم ← ينمسح

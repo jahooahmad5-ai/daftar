@@ -26,7 +26,7 @@ const REP = { session: { access_token: 'p', refresh_token: 'r', expires_at: Date
 
 // سحابة وهمية: بتسجّل يلي انرفع، وبتجاوب على الدوال يلي بيطلبها البرنامج
 function fakeCloud(opts = {}) {
-  const cloud = { pushed: [], counter: 0, companies: opts.companies || [{ id: 'c1', name: 'شركة الاختبار', owner: 'u-owner' }], requests: opts.requests || [] };
+  const cloud = { pushed: [], backups: [], counter: 0, companies: opts.companies || [{ id: 'c1', name: 'شركة الاختبار', owner: 'u-owner' }], requests: opts.requests || [] };
   cloud.handler = route => {
     const q = route.request(), u = q.url(), m = q.method();
     const json = (b, s = 200) => route.fulfill({ status: s, contentType: 'application/json', body: typeof b === 'string' ? b : JSON.stringify(b) });
@@ -39,6 +39,18 @@ function fakeCloud(opts = {}) {
       if (m !== 'GET') return json('', 201);
       const id = (u.match(/id=eq\.([^&]+)/) || [])[1], ow = (u.match(/owner=eq\.([^&]+)/) || [])[1];
       return json(cloud.companies.filter(c => (!id || c.id === decodeURIComponent(id)) && (!ow || c.owner === ow)));
+    }
+    if (u.includes('/rest/v1/backups')) {
+      if (opts.noBackups) return json({ message: 'Could not find the table public.backups' }, 404);
+      const day = decodeURIComponent((u.match(/day=eq\.([^&]+)/) || [])[1] || ''), lt = decodeURIComponent((u.match(/day=lt\.([^&]+)/) || [])[1] || '');
+      if (m === 'POST') {
+        const b = JSON.parse(q.postData() || '{}'), i = cloud.backups.findIndex(x => x.day === b.day);
+        if (i < 0) cloud.backups.push({ ...b, created_at: new Date().toISOString() });
+        else if (/merge-duplicates/.test(q.headers().prefer || '')) cloud.backups[i] = { ...b, created_at: new Date().toISOString() };
+        return json('', 201);
+      }
+      if (m === 'DELETE') { cloud.backups = cloud.backups.filter(x => !(lt && x.day < lt)); return json('', 204); }
+      return json(cloud.backups.filter(x => !day || x.day === day).sort((a, b) => (a.day < b.day ? 1 : -1)));
     }
     if (u.includes('/rest/v1/records') && m === 'POST') { JSON.parse(q.postData() || '[]').forEach(x => cloud.pushed.push(x)); return json('', 201); }
     return json([]);

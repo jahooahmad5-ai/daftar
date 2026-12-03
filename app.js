@@ -6,7 +6,7 @@
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
 const APP_NAME = 'دفتر';
-const APP_VERSION = '7.38';
+const APP_VERSION = '7.39';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -838,7 +838,8 @@ new MutationObserver(() => document.querySelectorAll('select[name=party]:not([da
 
 /* ------------------------- نسخة احتياطية (للدرايف) ------------------------- */
 const BK_KEY = 'daftar_last_backup';
-const lastBackup = () => { try { return +localStorage.getItem(BK_KEY) || 0; } catch (e) { return 0; } };
+// آخر نسخة برّا الموبايل: يا ملف نزّلته/شاركته، يا نسخة السحابة اليومية
+const lastBackup = () => { let t = 0; try { t = +localStorage.getItem(BK_KEY) || 0; } catch (e) { /* */ } return Math.max(t, (window.Cloud && Cloud.info().owner && Cloud.info().bakAt) || 0); };
 const loadXlsx = () => window.XLSX ? Promise.resolve() : new Promise((ok, bad) => {
   const sc = document.createElement('script'); sc.src = 'lib/xlsx.full.min.js'; sc.onload = ok; sc.onerror = () => bad(new Error('ما قدر يحمّل مكتبة Excel')); document.head.appendChild(sc);
 });
@@ -928,6 +929,53 @@ async function autoBackupCard(el) {
       db = { ...sd, ...d, settings: { ...sd.settings, ...d.settings } }; save();
       toast('✓ رجعت البيانات ل' + label); go('#/');
     } catch (err) { toast('ما زبط الرجوع: ' + (err && err.message || err), 1); b.disabled = false; }
+  };
+}
+/* ---- النسخ اليومية على السحابة: بتضل إذا ضاع الموبايل، وبترجعلها من أي جهاز ---- */
+async function cloudBackupCard(el) {
+  if (!el || !window.Cloud) return;
+  const ci = Cloud.info();
+  if (ci.member) { el.innerHTML = ''; return; }
+  const title = `<p style="margin-top:12px"><b>☁️ النسخ اليومية على السحابة</b> <small class="muted">(نسخة كل يوم، آخر 30 يوم — بتضل حتى لو ضاع الموبايل)</small></p>`;
+  if (!ci.owner) { el.innerHTML = title + '<p class="muted">⚠️ هالنسخ بتشتغل بس لما تفعّل <b>المزامنة السحابية</b> (فوق). بلاها، إذا ضاع الموبايل أو انمسح المتصفح بتروح البيانات وكل النسخ يلي عليه.</p>'; return; }
+  el.innerHTML = title + '<p class="muted">عم يحمّل…</p>';
+  let list = [], err = '';
+  try { list = await Cloud.backupList(); } catch (e) { err = e.message; }
+  if (!el.isConnected) return;
+  const tblMissing = /supabase\.sql/.test(err);
+  const row = b => {
+    const n = b.info || {}, t = b.created_at ? new Date(b.created_at).toTimeString().slice(0, 5) : '';
+    return `<div class="bk-row"><div><b>📅 ${esc(b.day)} ${t}</b><br><small class="muted">${num(n.inv)} فاتورة، ${num(n.vch)} سند، ${num(n.items)} مادة — ${mbTxt(num(b.size))}</small></div>
+      <div class="acts"><button class="btn" data-cb="back" data-d="${esc(b.day)}">↩️ رجوع</button><button class="btn" data-cb="dl" data-d="${esc(b.day)}">⬇️</button></div></div>`;
+  };
+  el.innerHTML = title +
+    (tblMissing ? '<p class="muted">⚠️ قاعدة البيانات بدها تحديث: افتح Supabase ← SQL Editor ← الصق ملف <b>supabase.sql</b> كامل ← Run (مرة وحدة).</p>'
+      : err ? `<p class="muted">⚠️ ما قدرنا نجيب النسخ: ${esc(err)}</p>`
+      : list.length ? list.map(row).join('') : '<p class="muted">لسا ما في — أول نسخة بتنعمل مع المزامنة الجاية.</p>') +
+    '<div class="acts"><button class="btn" data-cb="now">☁️ نسخة هلق</button></div>';
+  el.onclick = async e => {
+    const b = e.target.closest('[data-cb]'); if (!b) return;
+    const day = b.dataset.d;
+    if (b.dataset.cb === 'now') {
+      b.disabled = true;
+      try { await Cloud.cloudBackup(true); toast('✓ انحفظت نسخة على السحابة'); cloudBackupCard(el); }
+      catch (err2) { toast('ما زبطت النسخة: ' + err2.message, 1); b.disabled = false; }
+      return;
+    }
+    b.disabled = true;
+    let d;
+    try { d = await Cloud.backupGet(day); } catch (err2) { toast('ما قدرنا نجيب النسخة: ' + err2.message, 1); b.disabled = false; return; }
+    b.disabled = false;
+    if (b.dataset.cb === 'dl') {
+      const f = new File([JSON.stringify(d, null, 1)], `دفتر-نسخة-سحابة-${day}.json`, { type: 'application/json' });
+      const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000);
+      return;
+    }
+    if (!Array.isArray(d.accounts) || !Array.isArray(d.invoices)) return toast('النسخة تالفة', 1);
+    if (!confirm(`رح يرجع كل شي متل ما كان يوم ${day}:\n${(d.invoices || []).length} فاتورة، ${(d.vouchers || []).length} سند، ${(d.items || []).length} مادة.\n\nأي شي انعمل بعدها رح ينمسح — كمان من السحابة وموبايلات المندوبين.\n(الحالة الحالية بتنحفظ أول، وفيك ترجعلها من «قبل آخر رجوع»)\n\nمتابعة؟`)) return;
+    await snapshotPre();
+    const sd = seed(); db = { ...sd, ...d, settings: { ...sd.settings, ...d.settings } }; save();
+    toast('✓ رجعت البيانات ليوم ' + day); go('#/');
   };
 }
 // كل ما ينفتح البرنامج أو يرجع للواجهة: إذا اليوم لسا ما انعملت نسخة منعملها
@@ -3688,9 +3736,10 @@ V.settings = (id, q, view) => {
     <div class="acts"><button class="btn pri" data-act="posqr">📷 باركود نقطة البيع لموبايل المندوب</button><button class="btn" data-act="repbox">💰 صندوق لمندوب</button></div>
   </div>
   <div class="card"><h3>النسخ الاحتياطي</h3>
-    <p class="muted">البيانات محفوظة على هذا الجهاز فقط داخل المتصفح. خذ نسخة احتياطية بانتظام واحفظها في مكان آمن، ويمكنك نقلها لجهاز آخر.</p>
+    <p class="muted">${window.Cloud && Cloud.info().owner ? 'البيانات محفوظة على هالجهاز وعلى السحابة، وكل يوم بتنعمل نسخة على السحابة لحالها. فيك كمان تنزّل نسخة ملف وتحطها بمكان آمن.' : 'البيانات محفوظة على هذا الجهاز فقط داخل المتصفح. خذ نسخة احتياطية بانتظام واحفظها في مكان آمن، ويمكنك نقلها لجهاز آخر.'}</p>
     <div class="acts"><button class="btn pri" data-act="export">⬇️ تنزيل نسخة احتياطية</button>
     <label class="btn">⬆️ استعادة نسخة<input type="file" id="imp" accept=".json,.txt,application/json,text/plain" hidden></label></div>
+    <div id="cloudBk"></div>
     <div id="autoBk"></div>
   </div>
   <div class="card"><h3>أخرى</h3>
@@ -3702,6 +3751,7 @@ V.settings = (id, q, view) => {
   posDevsCard($('#posDevs', view));
   storeUseCard($('#storeUse', view));
   autoBackup().then(() => autoBackupCard($('#autoBk', view)));
+  cloudBackupCard($('#cloudBk', view));
   $('#sf', view).onsubmit = e => {
     e.preventDefault();
     Object.assign(db.settings, Object.fromEntries(new FormData(e.target)));

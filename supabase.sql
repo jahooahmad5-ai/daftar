@@ -210,6 +210,24 @@ end $$;
 revoke execute on function public.take_no(uuid, text, bigint) from public, anon;
 grant execute on function public.take_no(uuid, text, bigint) to authenticated;
 
+-- ===================== النسخ الاحتياطية اليومية على السحابة =====================
+-- موبايل صاحب الشركة بيرفع نسخة كاملة مضغوطة كل يوم (آخر 30 يوم) — بترجعلها من أي جهاز
+-- صاحب الشركة بس بيشوفها وبيكتبها (المندوب لا)
+create table if not exists public.backups (
+  company_id uuid not null references public.companies(id) on delete cascade,
+  day date not null,
+  data text not null,
+  size integer not null default 0,
+  info jsonb,
+  created_at timestamptz not null default now(),
+  primary key (company_id, day)
+);
+alter table public.backups enable row level security;
+drop policy if exists backups_owner on public.backups;
+create policy backups_owner on public.backups for all to authenticated
+  using (public.is_owner(company_id)) with check (public.is_owner(company_id));
+grant select, insert, update, delete on public.backups to authenticated;
+
 -- ===================== تنظيف الحسابات الوهمية =====================
 -- حساب ما إله شركة، ولا هو عضو، ولا بعت طلب نقطة بيع = حساب وهمي/مهجور:
 --   حسابات نقطة البيع التلقائية (pos-…@pos.daftar.app) بتنمسح بعد يوم، وغيرها بعد 7 أيام
