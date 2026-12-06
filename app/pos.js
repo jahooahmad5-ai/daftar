@@ -153,14 +153,24 @@ function repWaAsk(kind, d) {
   };
   $('#waMine', f).onclick = () => { $('#dlg').close(); waSendDoc(kind, d); };
 }
-// موبايل المدير: شريط فوق إذا في رسائل من المندوب بانتظار الإرسال
+// موبايل المدير: إشعار صغير فوق إذا في رسائل من المندوب بانتظار الإرسال (بينسكّر بـ×، وبيرجع إذا إجت رسائل جديدة)
 function waOutboxBar() {
   let bar = document.getElementById('waOutBar');
   const n = isSeller() || window.__tabInactive ? 0 : outboxDocs().length;
-  if (!n || /^#\/outbox/.test(location.hash)) { if (bar) bar.remove(); return; }
-  if (!bar) { bar = document.createElement('div'); bar.id = 'waOutBar'; document.body.appendChild(bar); bar.onclick = () => { bar.remove(); go('#/outbox'); }; }
+  const hid = +(sessionStorage.getItem('waOutHide') || 0);
+  if (n < hid) sessionStorage.setItem('waOutHide', n);
+  if (!n || n <= hid || /^#\/outbox/.test(location.hash)) { if (bar) bar.remove(); return; }
+  if (!bar) {
+    bar = document.createElement('div'); bar.id = 'waOutBar'; bar.className = 'notif'; bar.setAttribute('role', 'status');
+    document.body.appendChild(bar);
+    bar.onclick = e => {
+      if (e.target.closest('.notif-x')) { sessionStorage.setItem('waOutHide', bar.dataset.n); bar.classList.add('out'); setTimeout(() => { bar.remove(); rejectsBar(); }, 200); return; }
+      bar.remove(); go('#/outbox');
+    };
+  }
+  bar.dataset.n = n;
   bar.style.top = document.getElementById('posReqBar') ? '120px' : '10px';
-  bar.innerHTML = `<b>📤 في ${n} رسالة من المندوب لتنبعت للزباين</b><div><button class="btn pri">افتح</button></div>`;
+  bar.innerHTML = `<span class="notif-ic">📤</span><span class="notif-tx"><b>${n} رسالة من المندوب</b><small>بانتظار تنبعت للزباين — اضغط لتفتح</small></span><button type="button" class="notif-x" aria-label="سكّر">×</button>`;
 }
 /* ---- تعديلات المندوب يلي انرفضت (المدير كان عدّل نفس الفاتورة قبله): بتوصل للمدير يقرّر ---- */
 function rejectsBar() {
