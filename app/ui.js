@@ -67,6 +67,8 @@ try {
 // وضع البيّاع: إما متفعّل يدوي عالموبايل، أو تلقائي لأي حساب عضو بالشركة مش صاحبها (المندوب)
 const autoSeller = () => !!(window.Cloud && Cloud.info && Cloud.info().member);
 const isSeller = () => autoSeller();
+// محصّل الديون: مندوب ما بيوصله إلا زباين محدّدين (من السيرفر)، وشغلته سندات قبض بس
+const isCollector = () => isSeller() && !!(window.Cloud && Cloud.info().collector);
 const REP_KEY = 'daftar_rep_name';
 const repName = () => { try { return localStorage.getItem(REP_KEY) || ''; } catch (e) { return ''; } };
 const myRep = () => (isSeller() && (repName() || (window.Cloud && Cloud.info().email) || 'مندوب')) || '';
@@ -96,6 +98,7 @@ function repBoxDialog() {
 }
 const NO_BOX = '💰 صندوقك لسا ما وصل — اكبس 🔄 مزامنة. إذا ضل، خلّي المدير يفتح الإعدادات عنده';
 const SELLER_ROUTES = ['home', 'invoices', 'invoice', 'vouchers', 'car'];
+const COLLECTOR_ROUTES = ['home', 'vouchers'];
 // المندوب ما بيضيف زباين جداد: الزبون الجديد ما بينرفع للمدير (بيعمل خربطة بالحسابات) — المدير بيضيفه
 const NO_NEW_PARTY = '🔒 إضافة زبون جديد مسكّرة على موبايل المندوب — خلّي المدير يضيفه وبيطلعلك لحاله';
 // موبايل انفتح من رابط/باركود نقطة البيع: بينقفل عليها من أول فتحة (حتى قبل تسجيل الدخول)
@@ -109,7 +112,8 @@ function applySellerUI() {
   document.body.classList.toggle('locked', needLogin());
   // موبايل المندوب: بيبيّن «نقطة البيع» بس، بلا اسم دفتر ولا قائمة
   const tt = document.getElementById('topTitle');
-  if (on || posDevice()) { if (tt) tt.textContent = '🧑‍💼 نقطة البيع'; document.title = 'نقطة البيع' + (myRep() ? ' — ' + myRep() : ''); }
+  if (on && isCollector()) { if (tt) tt.textContent = '💰 تحصيل الديون'; document.title = 'تحصيل الديون' + (myRep() ? ' — ' + myRep() : ''); }
+  else if (on || posDevice()) { if (tt) tt.textContent = '🧑‍💼 نقطة البيع'; document.title = 'نقطة البيع' + (myRep() ? ' — ' + myRep() : ''); }
   else { if (tt) tt.textContent = 'دفتر'; document.title = 'دفتر'; }
   const b = document.getElementById('sellerExit'); if (b) b.remove();
 }
@@ -165,16 +169,55 @@ async function posDevsCard(el) {
   let list; try { list = await Cloud.posList(); } catch (e) { el.innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
   if (!list.length) { el.innerHTML = '<p class="muted">ما في ولا موبايل نقطة بيع لسا.</p>'; return; }
   list.filter(r => r.approved).forEach(r => ensureRepBox(r.name)); // صندوق لكل مندوب مفعّل
-  el.innerHTML = '<p><b>📱 موبايلات نقطة البيع</b></p>' + list.map(r => `<div class="acts" style="align-items:center;margin-bottom:6px"><span>${r.approved ? '🟢' : '⏳'} ${esc(r.name || 'مندوب')}${r.approved ? '' : ' — <small class="muted">بانتظار التفعيل</small>'}</span>
-    ${r.approved ? '' : `<button class="btn pri" data-pa="ok" data-u="${r.user_id}">✓ تفعيل</button>`}<button class="btn red" data-pa="no" data-u="${r.user_id}">${r.approved ? '⛔ إيقاف' : '✕ رفض'}</button></div>`).join('');
+  const colls = new Map((await Cloud.collList()).map(c => [c.user_id, c]));
+  if (!el.isConnected) return;
+  el.innerHTML = '<p><b>📱 موبايلات نقطة البيع</b></p>' + list.map(r => { const c = colls.get(r.user_id); return `<div class="acts" style="align-items:center;margin-bottom:6px"><span>${r.approved ? '🟢' : '⏳'} ${esc(r.name || 'مندوب')}${c ? ` — <small>💰 محصّل ديون (${c.accounts.length} زبون)</small>` : ''}${r.approved ? '' : ' — <small class="muted">بانتظار التفعيل</small>'}</span>
+    ${r.approved ? '' : `<button class="btn pri" data-pa="ok" data-u="${r.user_id}">✓ تفعيل</button>`}${c || !r.approved ? `<button class="btn" data-pa="coll" data-u="${r.user_id}">💰 ${c ? 'زباينه' : 'كمحصّل ديون'}</button>` : ''}${c ? `<button class="btn" data-pa="uncoll" data-u="${r.user_id}">↩️ مندوب عادي</button>` : ''}<button class="btn red" data-pa="no" data-u="${r.user_id}">${r.approved ? '⛔ إيقاف' : '✕ رفض'}</button></div>`; }).join('');
   el.onclick = async e => {
     const b = e.target.closest('[data-pa]'); if (!b) return;
+    const r = list.find(x => x.user_id === b.dataset.u) || {}, c = colls.get(b.dataset.u);
+    if (b.dataset.pa === 'coll') return collPick(r, c, () => posDevsCard(el));
+    if (b.dataset.pa === 'uncoll') {
+      if (!confirm(`«${r.name || 'المحصّل'}» يرجع مندوب عادي؟\n\nرح يوصل لموبايله كل الزباين والمواد متل أي مندوب.`)) return;
+      try { await Cloud.collUnset(b.dataset.u); toast('✓ رجع مندوب عادي'); } catch (err) { toast(err.message, 1); }
+      return posDevsCard(el);
+    }
     if (b.dataset.pa === 'no' && !confirm('أكيد؟ هالموبايل ما عاد يقدر يفتح نقطة البيع، وبتنمسح منه بيانات الشركة.\n\nإذا فيه مبيعات ما ارتفعت (كان بلا نت)، بتضل محفوظة عنده وبترتفع إذا رجعت فعّلته — أو بيبعتلك ياها بالواتساب.')) return;
     b.disabled = true;
     try { if (b.dataset.pa === 'ok') { await Cloud.posApprove(b.dataset.u); ensureRepBox((list.find(r => r.user_id === b.dataset.u) || {}).name); toast('✓ تفعّلت'); } else { await Cloud.posRevoke(b.dataset.u); toast('✓ توقّفت'); } }
     catch (err) { toast(err.message, 1); }
     Cloud.posNotify(); posDevsCard(el);
   };
+}
+
+/* ---- محصّل الديون: المدير بيختار الزباين يلي بيوصلوا لموبايله (والسيرفر ما بيبعتله غيرهن) ---- */
+function collPick(r, c, done) {
+  const name = r.name || 'المحصّل', sel = new Set(c ? c.accounts : []);
+  const E = engine();
+  const list = customers().filter(a => !isWalkin(a.id)).map(a => ({ a, bal: debtInfo(a, E).bal }))
+    .sort((x, y) => (sel.has(y.a.id) - sel.has(x.a.id)) || y.bal - x.bal || x.a.name.localeCompare(y.a.name, 'ar'));
+  const rows = list.map(({ a, bal }) => `<label class="cp-row" data-name="${esc(normAr(a.name + ' ' + (a.phone || '')))}"><input type="checkbox" value="${esc(a.id)}"${sel.has(a.id) ? ' checked' : ''}>
+    <span class="cp-nm">${esc(a.name)}</span><span class="cp-bal${bal > 0 ? ' bad' : ''}">${bal ? fmt(bal) : '—'}</span></label>`).join('');
+  const f = modal(`💰 زباين ${name} (تحصيل ديون)`, `<p class="muted">اختار الزباين يلي بدك ياه يحصّل منهن. <b>موبايله ما بيوصله غيرهن</b> — لا باقي الزباين ولا المواد ولا الأسعار. بيقدر يقبض منهن دفعات (بتنزل بصندوقه) ويبعتلهن عالواتساب.</p>
+    <input class="search" id="cpQ" placeholder="🔎 بحث بالاسم أو الهاتف" autocomplete="off">
+    <p class="muted" id="cpN"></p><div class="cp-list">${rows || '<p class="muted">ما في زباين لسا</p>'}</div>`,
+  { saveText: c ? 'حفظ' : '✓ تفعيل كمحصّل', onSave: () => {
+    const ids = $$('.cp-list input:checked', f).map(i => i.value);
+    if (!ids.length) { toast('اختار زبون واحد على الأقل', 1); return false; }
+    const b = $('button.pri', f); b.disabled = true;
+    (c ? Cloud.collSet(r.user_id, c.name, ids) : Cloud.collApprove(r.user_id, ids))
+      .then(x => {
+        if (x === 'notfound') throw new Error('الطلب ما عاد موجود — خلّيه يفتح الرابط من جديد');
+        ensureRepBox(c ? c.name : name); $('#dlg').close();
+        toast(c ? `✓ صار عنده ${ids.length} زبون — بتتحدّث قائمته لحالها` : `✓ تفعّل ${name} لتحصيل ${ids.length} زبون`);
+        Cloud.posNotify(); if (done) done();
+      })
+      .catch(err => { toast(err.message, 1); b.disabled = false; });
+    return false;
+  } });
+  const cnt = () => { $('#cpN', f).textContent = `✔️ مختار: ${$$('.cp-list input:checked', f).length} زبون`; };
+  f.addEventListener('change', cnt); cnt();
+  $('#cpQ', f).oninput = e => { const q = normAr(e.target.value); $$('.cp-row', f).forEach(x => (x.style.display = x.dataset.name.includes(q) ? '' : 'none')); };
 }
 
 let keepScrollY = null;
@@ -248,7 +291,7 @@ function route() {
   // لسا السحابة ما تحمّلت: ما منفرجي شي لحتى نعرف إذا الموبايل مسموحله (ما في وميض للدفتر)
   if (!window.Cloud && window.DAFTAR_CLOUD && window.DAFTAR_CLOUD.url) { view.innerHTML = '<p class="muted" style="text-align:center;margin-top:40px">⏳</p>'; return; }
   if (isSeller()) {
-    const bad = !SELLER_ROUTES.includes(key)
+    const bad = !(isCollector() ? COLLECTOR_ROUTES : SELLER_ROUTES).includes(key)
       || (key === 'invoice' && (id === 'new' ? (q.type || 'sale') !== 'sale' : (() => { const iv = db.invoices.find(x => x.id === id); return !iv || iv.type !== 'sale' || iv.rep !== myRep(); })()));
     if (bad) { if (location.hash && location.hash !== '#/') { toast('🔒 هالصفحة مسكّرة بوضع البيّاع', 1); } history.replaceState(null, '', '#/'); key = 'home'; }
   } else if (needLogin() && key !== 'pos' && key !== 'sellersetup') {

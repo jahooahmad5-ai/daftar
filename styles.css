@@ -656,3 +656,11 @@ body.sheet-open .inv-bar .bar-edit{display:none}
 .sb-scope{margin:4px 0 12px}
 .sb-tbl tr[data-act]{cursor:pointer}
 @media print{.sb-quick{display:none}}
+/* محصّل الديون: اختيار الزباين */
+.cp-list{max-height:52vh;overflow:auto;border:1px solid #e3e9e7;border-radius:10px}
+.cp-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #eef2f1;cursor:pointer}
+.cp-row:last-child{border-bottom:0}
+.cp-row input{width:20px;height:20px;flex:none}
+.cp-nm{flex:1}
+.cp-bal{font-variant-numeric:tabular-nums;color:#5b6b66}
+.cp-bal.bad{color:#c0392b;font-weight:600}

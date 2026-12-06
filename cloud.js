@@ -263,7 +263,9 @@ const Cloud = (() => {
   async function pull() {
     let changed = false, first = true, since = st.lastPull, newest = st.lastPull, remoteSeq = null;
     // تنزيل كامل بموبايل المندوب: منعرف شو الحسابات اللي بالسحابة (الباقي ضافه هو وما وصل للمدير)
-    const seen = !since && typeof isSeller === 'function' && isSeller() ? new Set() : null;
+    const seen = !since && !st.coll && typeof isSeller === 'function' && isSeller() ? new Set() : null;
+    // محصّل الديون: كل فترة تنزيل كامل، ويلي ما عاد يوصلنا (زبون انشال منه، فاتورة انتقلت لزبون تاني) بينمسح من عنده
+    const all = !since && st.coll ? new Set() : null;
     for (;;) {
       let q = `/rest/v1/records?company_id=eq.${st.company}&select=kind,id,data,deleted,updated_at&order=updated_at.asc&limit=1000`;
       if (since) {
@@ -275,6 +277,7 @@ const Cloud = (() => {
       for (const r of rows) {
         if (r.kind === 'seq') remoteSeq = r.data;
         if (seen && r.kind === 'accounts' && !r.deleted) seen.add(r.id);
+        if (all && !r.deleted && r.data) all.add(r.kind + '/' + r.id);
         if (apply(r)) changed = true;
         since = r.updated_at;
         if (!newest || new Date(r.updated_at) > new Date(newest)) newest = r.updated_at;
@@ -283,6 +286,13 @@ const Cloud = (() => {
       if (rows.length < 1000) break;
     }
     st.lastPull = newest;
+    if (all) {
+      for (const k of KINDS) {
+        const arr = db[k] || [], keep = arr.filter(x => all.has(k + '/' + x.id) || st.dirty[k + '/' + x.id]);
+        if (keep.length !== arr.length) { db[k] = keep; changed = true; }
+      }
+      st.collFullAt = Date.now();
+    }
     // الزباين/الموردين اللي ضافهن المندوب (مش بالسحابة) بينشالوا، وفواتيره وسنداته عليهن بتصير على «زبون عام»
     if (seen && seen.has('customers')) {
       const loc = db.accounts.filter(a => !seen.has(a.id) && !a.group && a.id !== 'walkin' && !a.walkin && (isUnder(a.id, 'customers') || isUnder(a.id, 'suppliers')));
@@ -344,6 +354,31 @@ const Cloud = (() => {
     if (old && old.company === x.company) { const ids = new Set(x.docs.map(d => d.id)); x.docs.push(...old.docs.filter(d => !ids.has(d.id))); Object.assign(x.names, old.names); }
     try { localStorage.setItem(STASH, JSON.stringify(x)); } catch (e) { /* */ }
   }
+  /* ---------- محصّل الديون: موبايل بيشوف زباين محدّدين بس ----------
+     المدير بيختار الزباين، والسيرفر ما بيبعت لهالموبايل إلا داتاهن. إذا تغيّرت القائمة (أو صار/ما عاد محصّل)
+     منمسح بيانات الشركة من الموبايل ومننزّل من جديد — يلي لسا ما ارتفع من سنداته بيضل */
+  async function collCheck() {
+    let row = null;
+    try {
+      const l = await http('/rest/v1/collectors?select=name,accounts&company_id=eq.' + encodeURIComponent(st.company) + '&user_id=eq.' + encodeURIComponent(st.session.uid || ''));
+      row = Array.isArray(l) && l[0] ? { name: String(l[0].name || ''), accounts: (Array.isArray(l[0].accounts) ? l[0].accounts : []).map(String).sort() } : null;
+    } catch (e) { if (e.status === 404 || /collectors|Could not find|does not exist|جداول قاعدة البيانات/i.test(e.message)) return false; else throw e; } // الجدول لسا ما انعمل: مندوب عادي
+    const sig = row ? JSON.stringify(row) : '';
+    if (sig === (st.collSig || '')) return false;
+    const was = !!st.collSig;
+    st.collSig = sig; st.coll = row; st.collFullAt = 0; st.lastPull = null;
+    if (row) { try { localStorage.setItem('daftar_rep_name', row.name); } catch (e) { /* */ } }
+    // منمسح كل شي إلا السندات يلي لسا ما ارتفعت (والترقيم)
+    const keep = db.vouchers.filter(v => st.dirty['vouchers/' + v.id]);
+    Object.keys(st.dirty).forEach(k => { if (!/^(vouchers|seq)\//.test(k)) delete st.dirty[k]; });
+    db = { ...seed(), accounts: [], items: [], groups: [], invoices: [], vouchers: keep, entries: [], transfers: [], seq: db.seq || {} };
+    _eng = null; _acc = null; snap = recs();
+    try { const j = JSON.stringify(db); if (window.Store) Store.write(j); else localStorage.setItem(DBKEY, j); } catch (e) { /* */ }
+    saveSt();
+    if (typeof applySellerUI === 'function') applySellerUI();
+    toast(row ? (was ? '💰 المدير غيّر زباينك — عم تنزل قائمتك الجديدة' : '💰 هالموبايل صار لتحصيل الديون — عم تنزل زباينك') : '✓ هالموبايل رجع نقطة بيع عادية', 0);
+    return true;
+  }
   async function sync(manual) {
     if (busy || window.__tabInactive) return; // تبويب تاني هو الشغّال
     if (configured() && !st.session && st.company && !st.owner && st.posReq && navigator.onLine) await relink(manual);
@@ -366,7 +401,7 @@ const Cloud = (() => {
           }
           // انوقف (أو المدير رفض إعادة التفعيل): منحفظ يلي ما ارتفع، ومنمسح باقي بيانات الشركة
           const x = makeStash(); keepStash(x);
-          Object.assign(st, { company: null, companyName: null, lastPull: null, lastSync: null, dirty: {}, res: {}, relink: 0 }); saveSt();
+          Object.assign(st, { company: null, companyName: null, lastPull: null, lastSync: null, dirty: {}, res: {}, relink: 0, coll: null, collSig: '' }); saveSt();
           if (typeof wipeLocalData === 'function') await wipeLocalData(true);
           busy = false; pill(); route();
           toast(x ? `⛔ هالموبايل انوقف — في ${x.docs.length} فاتورة/سند ما وصلوا للمدير، محفوظين عالموبايل` : '⛔ هالموبايل انوقف من المدير — انمسحت بيانات الشركة منه', 1);
@@ -374,12 +409,16 @@ const Cloud = (() => {
         }
       }
       await push();
+      let forcePull = false;
+      if (!st.owner) forcePull = await collCheck();
+      if (st.coll && (forcePull || !st.collFullAt || Date.now() - st.collFullAt > 6e5 || manual)) st.lastPull = null;
       // وإنت جوّا فاتورة أو قيد (أو نافذة مفتوحة) منرفع شغلك بس وما منلمس شي — منكمّل التنزيل لما تطلع
       let changed = false;
-      if (manual || !editingNow()) { changed = await pull(); pullLater = false; await fixDupNumbers(); }
+      if (manual || forcePull || !editingNow()) { changed = await pull() || forcePull; pullLater = false; await fixDupNumbers(); }
       else pullLater = true;
       st.lastSync = Date.now(); lastErr = ''; saveSt();
-      if (changed) refreshView();
+      if (forcePull) { const d = $('#dlg'); if (d.open) d.close(); route(); } // صار/ما عاد محصّل: شاشة جديدة
+      else if (changed) refreshView();
       if (st.owner) { posNotify(); rejFetch(); repSeenFetch(); if (typeof waOutboxBar === 'function') waOutboxBar(); if (!pullLater) cloudBackup(); } // النسخة بعد ما ننزّل كل شي (مش وإنت جوّا فاتورة)
       if (manual) toast('تمت المزامنة ✓');
     } catch (e) {
@@ -479,7 +518,7 @@ const Cloud = (() => {
         // الشركة لسا محفوظة عالموبايل: منتأكد مين صاحبها (إذا المدير دخل بموبايل كان عليه نقطة بيع ← بيرجع دفتر كامل)
         if (st.company) {
           const l = await http('/rest/v1/companies?select=id,name,owner&id=eq.' + encodeURIComponent(st.company));
-          if (!l || !l.length) Object.assign(st, { company: null, companyName: null, owner: false, lastPull: null });
+          if (!l || !l.length) Object.assign(st, { company: null, companyName: null, owner: false, lastPull: null, coll: null, collSig: '' });
           else st.owner = l[0].owner === st.session.uid;
           saveSt();
           if (st.owner) { ownerHere(); return; }
@@ -576,7 +615,7 @@ const Cloud = (() => {
     if (pending() && !confirm(`في ${pending()} تغيير لسا ما ارتفع من نقطة البيع. إذا كمّلت ممكن يضيع. متابعة؟`)) return;
     setSession(j); st.posReq = null;
     const same = list.find(c => c.id === st.company);
-    if (same) { st.owner = true; saveSt(); ownerHere(); return; }
+    if (same) { st.owner = true; if (st.coll) { st.coll = null; st.collSig = ''; st.lastPull = null; } saveSt(); ownerHere(); setTimeout(() => sync(), 300); return; }
     await openCompany(list[0]);
   }
   // موبايل المدير: بيرجع دفتر كامل (منشيل قفل نقطة البيع ووضع البيّاع عنه)
@@ -588,9 +627,10 @@ const Cloud = (() => {
   }
   async function openCompany(c) {
     const backup = db;
-    Object.assign(st, { company: c.id, companyName: c.name, owner: c.owner === st.session.uid, lastPull: null, dirty: {} });
+    Object.assign(st, { company: c.id, companyName: c.name, owner: c.owner === st.session.uid, lastPull: null, dirty: {}, coll: null, collSig: '' });
     db = { ...seed(), accounts: [], items: [], groups: [], invoices: [], vouchers: [], entries: [], seq: {} };
     try {
+      if (!st.owner) await collCheck(); // محصّل ديون؟ منعرف قبل التنزيل
       await pull();
       if (!db.accounts.length) { db = { ...seed(), settings: { ...seed().settings, ...db.settings } }; markAllDirty(); }
       { const j = JSON.stringify(db); if (window.Store) Store.write(j); else localStorage.setItem(DBKEY, j); } _eng = null; _acc = null; snap = recs();
@@ -607,7 +647,7 @@ const Cloud = (() => {
       if (st.owner) ownerHere();
       else if (typeof applySellerUI === 'function') { applySellerUI(); setTimeout(() => { location.hash = '#/'; route(); }, 50); }
     } catch (e) {
-      db = backup; Object.assign(st, { company: null, companyName: null, lastPull: null, dirty: {} }); saveSt(); snap = recs();
+      db = backup; Object.assign(st, { company: null, companyName: null, lastPull: null, dirty: {}, coll: null, collSig: '' }); saveSt(); snap = recs();
       throw e;
     }
   }
@@ -643,6 +683,15 @@ const Cloud = (() => {
     catch (e) { throw noTable(e); }
   }
   const posApprove = uid => http('/rest/v1/rpc/approve_pos', { method: 'POST', body: JSON.stringify({ p_company: st.company, p_user: uid }) }).catch(e => { throw noTable(e); });
+  // محصّل الديون (من موبايل المدير): تفعيل مع قائمة زباين، تعديل القائمة، أو يرجع مندوب عادي
+  const noColl = e => (e.status === 404 || /collectors|approve_collector|Could not find|جداول قاعدة البيانات/i.test(e.message) ? new Error('لازم تحدّث قاعدة البيانات: شغّل ملف supabase.sql من جديد بـ Supabase ← SQL Editor') : e);
+  const collApprove = (uid, accounts) => http('/rest/v1/rpc/approve_collector', { method: 'POST', body: JSON.stringify({ p_company: st.company, p_user: uid, p_accounts: accounts }) }).catch(e => { throw noColl(e); });
+  async function collList() {
+    if (!linked() || !st.owner) return [];
+    try { return await http('/rest/v1/collectors?select=user_id,name,accounts&company_id=eq.' + st.company) || []; } catch (e) { return []; }
+  }
+  const collSet = (uid, name, accounts) => http('/rest/v1/collectors?on_conflict=company_id,user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ company_id: st.company, user_id: uid, name, accounts }) }).catch(e => { throw noColl(e); });
+  const collUnset = uid => http('/rest/v1/collectors?company_id=eq.' + st.company + '&user_id=eq.' + encodeURIComponent(uid), { method: 'DELETE', headers: { Prefer: 'return=minimal' } }).catch(e => { throw noColl(e); });
   const posRevoke = uid => http('/rest/v1/rpc/revoke_pos', { method: 'POST', body: JSON.stringify({ p_company: st.company, p_user: uid }) }).catch(e => { throw noTable(e); });
   // شريط فوق بموبايل المدير: «في موبايل بدو يفتح نقطة البيع»
   let reqBusy = false;
@@ -655,9 +704,10 @@ const Cloud = (() => {
     if (!list.length) { if (bar) bar.remove(); return; }
     if (!bar) { bar = document.createElement('div'); bar.id = 'posReqBar'; document.body.appendChild(bar); }
     const r = list[0];
-    bar.innerHTML = `<b>📲 موبايل «${esc(r.name || 'مندوب')}» بدو يفتح نقطة البيع</b>${list.length > 1 ? ` <small>(+${list.length - 1})</small>` : ''}<div><button class="btn pri" data-a="ok">✓ تفعيل</button><button class="btn red" data-a="no">✕ رفض</button></div>`;
+    bar.innerHTML = `<b>📲 موبايل «${esc(r.name || 'مندوب')}» بدو يفتح نقطة البيع</b>${list.length > 1 ? ` <small>(+${list.length - 1})</small>` : ''}<div><button class="btn pri" data-a="ok">✓ تفعيل</button><button class="btn" data-a="coll">💰 كمحصّل ديون</button><button class="btn red" data-a="no">✕ رفض</button></div>`;
     bar.onclick = async e => {
       const a = e.target.closest('[data-a]'); if (!a) return;
+      if (a.dataset.a === 'coll') { if (typeof collPick === 'function') collPick(r, null, () => { if (/^#\/settings/.test(location.hash)) route(); }); return; }
       a.disabled = true;
       try {
         if (a.dataset.a === 'ok') { await posApprove(r.user_id); if (typeof ensureRepBox === 'function') ensureRepBox(r.name); toast('✓ تفعّلت نقطة البيع على موبايل ' + (r.name || 'المندوب')); }
@@ -771,7 +821,7 @@ const Cloud = (() => {
   function logout() {
     const { url, key } = cfg();
     if (st.session) fetch(url + '/auth/v1/logout', { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + st.session.access_token } }).catch(() => {});
-    Object.assign(st, { session: null, company: null, companyName: null, owner: false, lastPull: null, lastSync: null, dirty: {}, posReq: null });
+    Object.assign(st, { session: null, company: null, companyName: null, owner: false, lastPull: null, lastSync: null, dirty: {}, posReq: null, coll: null, collSig: '' });
     saveSt(); pill();
   }
 
@@ -789,7 +839,7 @@ const Cloud = (() => {
 
   // عضو بشركة مش صاحبها (متل المندوب) = وضع البيّاع تلقائياً على موبايله
   if (typeof applySellerUI === 'function') setTimeout(() => { applySellerUI(); route(); }, 0); // كمان شاشة القفل بتحتاج Cloud جاهز
-  return { track, card, sync, pill, reserve, take, posJoin, posCheck, ownerSwitch, posList, posApprove, posRevoke, posNotify, cloudBackup, rejFetch, rejDone, rejects: () => rejects, repSeen: () => repSeen, stale: () => stale(), backupList, backupGet, info: () => ({ bakAt: st.bakAt || 0, bakDay: st.bakDay || '', bakErr: st.bakErr || '',  linked: linked(), pending: pending(), busy, lastSync: st.lastSync, configured: configured(), owner: !!(linked() && st.owner), member: !!(configured() && st.company && !st.owner), company: st.company || '', posReq: st.posReq || null, signedIn: !!st.session, relink: !!st.relink, stash: readStash(), email: st.session?.email || '' }) };
+  return { track, card, sync, pill, reserve, take, posJoin, posCheck, ownerSwitch, posList, posApprove, posRevoke, posNotify, collApprove, collList, collSet, collUnset, cloudBackup, rejFetch, rejDone, rejects: () => rejects, repSeen: () => repSeen, stale: () => stale(), backupList, backupGet, info: () => ({ bakAt: st.bakAt || 0, bakDay: st.bakDay || '', bakErr: st.bakErr || '',  linked: linked(), pending: pending(), busy, lastSync: st.lastSync, configured: configured(), owner: !!(linked() && st.owner), member: !!(configured() && st.company && !st.owner), collector: !!(configured() && st.company && !st.owner && st.coll), coll: st.coll || null, company: st.company || '', posReq: st.posReq || null, signedIn: !!st.session, relink: !!st.relink, stash: readStash(), email: st.session?.email || '' }) };
 })();
 window.Cloud = Cloud;
 if (/^#\/settings/.test(location.hash)) route();

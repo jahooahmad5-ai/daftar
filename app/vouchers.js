@@ -239,7 +239,7 @@ function voucherPrintAsk(v, fresh) {
   $('#vWa', f).onclick = () => { $('#dlg').close(); if (isSeller()) repWaAsk('vouchers', v); else waSendDoc('vouchers', v); };
 }
 // قبض من زبون (المندوب): المصاري بتنزل بصندوقه، وبلا ما يشوف رصيد الزبون
-function sellerReceipt() {
+function sellerReceipt(preAcc) {
   const box = myBox(); if (!box) return toast(NO_BOX, 1);
   reserveNo('receipt@' + myRep());
   const cs = customers().filter(a => !isWalkin(a.id));
@@ -249,7 +249,7 @@ function sellerReceipt() {
     { k: 'cur', l: 'العملة', t: 'select', opts: curOpts() },
     { k: 'rate', l: `سعر الصرف (${cur()} لكل 1 ${FX().sym})`, t: 'number' },
     { k: 'note', l: 'البيان', full: 1 },
-  ], { cur: 'base', rate: db.settings.rate || '' }) + `<p class="muted">💰 بتنزل بـ: <b>${esc(box.name)}</b></p>`, {
+  ], { cur: 'base', rate: db.settings.rate || '', acc: preAcc || '' }) + `<p class="muted">💰 بتنزل بـ: <b>${esc(box.name)}</b></p>`, {
     saveText: 'حفظ القبض',
     onSave: d => {
       const amount = r2(num(d.amount)), R = num(d.rate);

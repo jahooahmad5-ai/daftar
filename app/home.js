@@ -4,6 +4,7 @@
 
 /* ------------------------- الرئيسية ------------------------- */
 function sellerHome(view) {
+  if (isCollector()) return collectorHome(view);
   const t = today(), mine = db.invoices.filter(i => i.type === 'sale' && i.date === t && i.rep === myRep());
   const tot = mine.reduce((s2, i) => s2 + invTotals(i).net * docRate(i), 0);
   view.innerHTML = head(`🧑‍💼 نقطة البيع — ${esc(myRep())}`, `<button class="btn pri sync-btn" id="homeSync" data-act="sync">🔄 مزامنة</button><span class="muted">${t}</span>`) + `
@@ -33,19 +34,78 @@ function sellerHome(view) {
   }
   onAct(view, {
     sync: async () => { if (!window.Cloud || !Cloud.info().linked) return toast('المزامنة مش مربوطة — سجّل دخول من تحت', 1); await Cloud.sync(true); route(); },
-    boss: () => {
-      if (!window.Cloud) return;
-      modal('🔑 دخول المدير', '<p class="muted">إيميل وكلمة سر <b>صاحب الشركة</b> — بيرجع هالموبايل دفتر كامل.</p>' + fields([{ k: 'email', l: 'الإيميل', t: 'email', req: 1, full: 1 }, { k: 'pw', l: 'كلمة السر', t: 'password', req: 1, full: 1 }]), {
-        saveText: 'دخول',
-        onSave: (d, f) => {
-          const b = $('button.pri', f); b.disabled = true;
-          Cloud.ownerSwitch(String(d.email).trim(), d.pw).then(() => $('#dlg').close()).catch(e => { toast(e.message, 1); b.disabled = false; });
-          return false;
-        },
-      });
-    },
+    boss: () => bossLogin(),
   });
   if (window.Cloud) Cloud.pill();
+}
+
+/* ---- موبايل محصّل الديون: زباينه بس (من السيرفر)، قديش عليهن، قبض دفعة، تذكير وكشف عالواتساب ---- */
+function collectorHome(view) {
+  const E = engine(), C = esc(cur()), t = today(), me = myRep();
+  const list = customers().filter(a => !isWalkin(a.id)).map(a => debtInfo(a, E))
+    .sort((x, y) => y.bal - x.bal || x.a.name.localeCompare(y.a.name, 'ar'));
+  const total = r2(list.reduce((s, d) => s + Math.max(0, d.bal), 0));
+  const got = r2(db.vouchers.filter(v => v.type === 'receipt' && v.date === t && v.rep === me).reduce((s, v) => s + num(v.amount) * docRate(v), 0));
+  const ago = n => (n === 0 ? 'اليوم' : n === 1 ? 'مبارح' : `قبل ${n} يوم`);
+  const cards = list.map(d => {
+    const a = d.a, cls = d.bal <= 0 ? 'g' : d.age > 90 ? 'r' : d.age > 30 ? 'a' : 'g';
+    return `<div class="debt ${cls}" data-name="${esc(normAr(a.name + ' ' + (a.phone || '')))}">
+      <div class="debt-top"><div><b>${esc(a.name)}</b>${a.phone ? ` <small class="muted" dir="ltr">${esc(a.phone)}</small>` : ''}</div>
+        <div class="debt-amt">${d.bal > 0 ? fmt(d.bal) + ` <small>${C}</small>` : '<small>✅ مسدّد</small>'}${oldOn() && d.bal > 0 ? `<small class="muted">بالقديم ${oldAmt(d.bal)}</small>` : ''}</div></div>
+      <div class="debt-tags">
+        ${d.bal > 0 ? `<span class="tag ${cls}">⏳ عمر الدين: ${d.age ? d.age + ' يوم' : 'من اليوم'}</span>` : ''}
+        <span class="tag">${d.lastPay ? '💵 آخر دفعة ' + ago(daysSince(d.lastPay)) : '💵 ما دفع ولا مرة'}</span>
+        ${d.promise ? `<span class="tag ${promiseDue(d) ? 'r' : 'p'}">📅 وعد يدفع ${d.promise === t ? 'اليوم' : esc(d.promise) + (promiseDue(d) ? ' — فات الموعد' : '')}</span>` : ''}
+      </div>
+      ${a.promiseNote ? `<p class="muted debt-note">📝 ${esc(a.promiseNote)}</p>` : ''}
+      <div class="debt-acts">
+        <button class="mini dpay" data-act="pay" data-id="${esc(a.id)}">📥 قبض دفعة</button>
+        ${d.bal > 0 ? `<button class="mini wa" data-act="wa" data-id="${esc(a.id)}">🟢 تذكير</button>` : ''}
+        <button class="mini" data-act="st" data-id="${esc(a.id)}">📄 كشف حساب</button>
+      </div></div>`;
+  }).join('');
+  view.innerHTML = head(`💰 تحصيل الديون — ${esc(me)}`, `<button class="btn pri sync-btn" id="homeSync" data-act="sync">🔄 مزامنة</button><span class="muted">${t}</span>`) + `
+    <div class="kpis">${kpi('الديون على زباينك', `${fmt(total)} <small>${C}</small>`, 'p')}${kpi('قبضت اليوم', `${fmt(got)} <small>${C}</small>`, 'g')}${kpi('عدد الزباين', list.length)}</div>
+    ${myBox() ? `<p class="muted" style="text-align:center">💰 المصاري بتنزل بـ: <b>${esc(myBox().name)}</b> — <a href="#/vouchers">🧾 سنداتي</a></p>` : `<p class="bad" style="text-align:center">${NO_BOX}</p>`}
+    ${list.length > 4 ? '<div class="debt-tools"><input class="search" id="q" placeholder="🔎 بحث بالاسم أو الهاتف"></div>' : ''}
+    <div class="debts">${cards || '<div class="card empty">⏳ لسا ما وصلك ولا زبون — اكبس 🔄 مزامنة، أو خلّي المدير يختارلك الزباين</div>'}</div>
+    ${installCardHtml()}
+    <p class="muted" style="text-align:center;margin-top:14px">الإصدار ${APP_VERSION}</p>
+    <p style="text-align:center;margin-top:4px"><button class="btn" style="font-size:12px;opacity:.7" data-act="boss">🔑 دخول المدير</button></p>`;
+  const q = $('#q', view); if (q) q.oninput = e => { const s = normAr(e.target.value); $$('.debt', view).forEach(c => (c.style.display = c.dataset.name.includes(s) ? '' : 'none')); };
+  bindInstall(view);
+  onAct(view, {
+    sync: async () => { if (!window.Cloud || !Cloud.info().linked) return toast('المزامنة مش مربوطة', 1); await Cloud.sync(true); route(); },
+    pay: id => sellerReceipt(id),
+    wa: id => { const d = list.find(x => x.a.id === id); if (d) waSend(d.a, waDebtText(d)); },
+    st: id => { const a = acc(id); if (a) collStatement(a); },
+    boss: () => bossLogin(),
+  });
+  if (window.Cloud) Cloud.pill();
+}
+// كشف حساب الزبون على موبايل المحصّل (آخر الحركات مع الرصيد) — وبيبعته عالواتساب
+function collStatement(a) {
+  const rows = [];
+  for (const e of engine().entries) for (const l of e.lines) if (l.acc === a.id) rows.push({ e, l });
+  let run = 0;
+  const lines = rows.map(x => { run = r2(run + natural(a, { dr: x.l.dr, cr: x.l.cr })); return { ...x, run }; });
+  const last = lines.slice(-40).reverse();
+  const tr = last.map(({ e, l, run }) => `<tr><td class="n">${esc(e.date)}</td><td>${esc(SRC[e.src] || '')} ${esc(e.no || '')}</td><td class="n">${l.dr ? fmt(l.dr) : ''}</td><td class="n">${l.cr ? fmt(l.cr) : ''}</td><td class="n">${fmt(run)}</td></tr>`).join('');
+  const f = modal('📄 كشف حساب — ' + a.name, `<p><b>${balWords(a, run)}</b></p>${rows.length > last.length ? `<p class="muted">آخر ${last.length} حركة من ${rows.length}</p>` : ''}
+    ${table(['التاريخ', 'الحركة', 'عليه', 'دفع', 'الرصيد'], tr)}`, { extra: '<button type="button" class="btn wa" id="stWa">🟢 واتساب</button>' });
+  $('#stWa', f).onclick = () => { $('#dlg').close(); waSend(a, waStatementText(a, rows.length ? rows[0].e.date : today(), today(), rows, 0, run)); };
+}
+// دخول المدير على موبايل نقطة البيع / المحصّل (بيرجع دفتر كامل)
+function bossLogin() {
+  if (!window.Cloud) return;
+  modal('🔑 دخول المدير', '<p class="muted">إيميل وكلمة سر <b>صاحب الشركة</b> — بيرجع هالموبايل دفتر كامل.</p>' + fields([{ k: 'email', l: 'الإيميل', t: 'email', req: 1, full: 1 }, { k: 'pw', l: 'كلمة السر', t: 'password', req: 1, full: 1 }]), {
+    saveText: 'دخول',
+    onSave: (d, f) => {
+      const b = $('button.pri', f); b.disabled = true;
+      Cloud.ownerSwitch(String(d.email).trim(), d.pw).then(() => $('#dlg').close()).catch(e => { toast(e.message, 1); b.disabled = false; });
+      return false;
+    },
+  });
 }
 
 // قديش زاد على الحساب من فاتورة: الآجل ناقص الدفعة يلي معها (بالعملة الأساسية) — النقدي ما بيزيد شي

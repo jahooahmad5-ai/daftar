@@ -105,3 +105,56 @@ select pg_temp.expect('owner deletes rejected edit', pg_temp.run('boss', $$delet
 
 -- ping: أي حدا (حتى بلا دخول) بيقدر يناديها، وبترجّع 1 بس
 set role anon; select pg_temp.expect('anon can ping', (select public.ping())::text, '1'); reset role;
+
+-- محصّل الديون: بيشوف زباينه بس (وفواتيرهن وسنداتهن وقيودهن)، وبيكتب سند قبض لإلهن على صندوقه بس
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000e1', 'pos-salim@pos.daftar.app');
+create or replace function pg_temp.coll(q text) returns text language plpgsql as $f$
+declare n int; r text;
+begin
+  perform set_config('test.uid', '00000000-0000-0000-0000-0000000000e1', true);
+  execute 'set local role authenticated';
+  if q ~* '^\s*select' then execute q into r; reset role; return coalesce(r, 'null'); end if;
+  execute q; get diagnostics n = row_count; reset role; return 'rows:' || n;
+exception when others then reset role; return 'denied';
+end $f$;
+insert into records(company_id,kind,id,data) values
+  ('11111111-1111-1111-1111-111111111111','accounts','customers','{"group":true,"name":"الزبائن"}'),
+  ('11111111-1111-1111-1111-111111111111','accounts','cA','{"name":"زبون أ","parent":"customers"}'),
+  ('11111111-1111-1111-1111-111111111111','accounts','cB','{"name":"زبون ب","parent":"customers"}'),
+  ('11111111-1111-1111-1111-111111111111','accounts','box_s','{"name":"صندوق المندوب: سليم","repBox":"سليم"}'),
+  ('11111111-1111-1111-1111-111111111111','accounts','cash','{"name":"الصندوق"}'),
+  ('11111111-1111-1111-1111-111111111111','invoices','iA','{"party":"cA","lines":[]}'),
+  ('11111111-1111-1111-1111-111111111111','invoices','iB','{"party":"cB","lines":[]}'),
+  ('11111111-1111-1111-1111-111111111111','vouchers','vA','{"acc":"cA","type":"receipt"}'),
+  ('11111111-1111-1111-1111-111111111111','vouchers','vB','{"acc":"cB","type":"receipt"}'),
+  ('11111111-1111-1111-1111-111111111111','entries','eA','{"lines":[{"acc":"cA","dr":5},{"acc":"capital","cr":5}]}'),
+  ('11111111-1111-1111-1111-111111111111','entries','eB','{"lines":[{"acc":"cB","dr":5},{"acc":"capital","cr":5}]}'),
+  ('11111111-1111-1111-1111-111111111111','settings','main','{"company":"ش"}');
+insert into pos_requests (company_id, user_id, name) values ('11111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-0000000000e1', 'سليم');
+select pg_temp.expect('collector before approval reads nothing', pg_temp.coll($$select count(*)::text from records$$), '0');
+select pg_temp.expect('rep cannot approve collector', pg_temp.run('rep', $$select approve_collector('11111111-1111-1111-1111-111111111111','00000000-0000-0000-0000-0000000000e1','{cA,cB}')$$), 'denied');
+select pg_temp.expect('owner approves collector', pg_temp.run('boss', $$select approve_collector('11111111-1111-1111-1111-111111111111','00000000-0000-0000-0000-0000000000e1','{cA}')$$), 'ok');
+select pg_temp.expect('collector sees his row', pg_temp.coll($$select name || ':' || array_to_string(accounts, ',') from collectors$$), 'سليم:cA');
+select pg_temp.expect('collector accounts: his customer, groups, his box', pg_temp.coll($$select string_agg(id, ',' order by id) from records where kind='accounts'$$), 'box_s,cA,customers');
+select pg_temp.expect('collector invoices: his customer only', pg_temp.coll($$select string_agg(id, ',' order by id) from records where kind='invoices'$$), 'iA');
+select pg_temp.expect('collector vouchers: his customer only', pg_temp.coll($$select string_agg(id, ',' order by id) from records where kind='vouchers'$$), 'vA');
+select pg_temp.expect('collector entries: his customer only', pg_temp.coll($$select string_agg(id, ',' order by id) from records where kind='entries'$$), 'eA');
+select pg_temp.expect('collector reads no items', pg_temp.coll($$select count(*)::text from records where kind='items'$$), '0');
+select pg_temp.expect('collector reads settings', pg_temp.coll($$select count(*)::text from records where kind='settings'$$), '1');
+select pg_temp.expect('rep (not collector) still reads all', pg_temp.run('rep', $$select count(*)::text from records where kind='invoices' and id in ('iA','iB')$$), '2');
+select pg_temp.expect('collector writes receipt', pg_temp.coll($$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','vouchers','s1','{"type":"receipt","acc":"cA","cashAcc":"box_s","rep":"سليم","amount":10}')$$), 'rows:1');
+select pg_temp.expect('collector edits own receipt', pg_temp.coll($$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','vouchers','s1','{"type":"receipt","acc":"cA","cashAcc":"box_s","rep":"سليم","amount":12}') on conflict (company_id,kind,id) do update set data=excluded.data$$), 'rows:1');
+select pg_temp.expect('collector receipt for other customer', pg_temp.coll($$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','vouchers','s2','{"type":"receipt","acc":"cB","cashAcc":"box_s","rep":"سليم"}')$$), 'denied');
+select pg_temp.expect('collector receipt into main cash', pg_temp.coll($$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','vouchers','s3','{"type":"receipt","acc":"cA","cashAcc":"cash","rep":"سليم"}')$$), 'denied');
+select pg_temp.expect('collector payment voucher', pg_temp.coll($$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','vouchers','s4','{"type":"payment","acc":"cA","cashAcc":"box_s","rep":"سليم"}')$$), 'denied');
+select pg_temp.expect('collector receipt under another name', pg_temp.coll($$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','vouchers','s5','{"type":"receipt","acc":"cA","cashAcc":"box_s","rep":"محمد"}')$$), 'denied');
+select pg_temp.expect('collector writes invoice', pg_temp.coll($$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','invoices','s6','{"party":"cA","rep":"سليم"}')$$), 'denied');
+select pg_temp.expect('collector updates seq', pg_temp.coll($$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','seq','main','{}') on conflict (company_id,kind,id) do update set data=excluded.data$$), 'rows:1');
+select pg_temp.expect('collector cannot change his customers', pg_temp.coll($$update collectors set accounts='{cA,cB}'$$), 'rows:0');
+select pg_temp.expect('owner gives collector another customer', pg_temp.run('boss', $$update collectors set accounts='{cA,cB}' where user_id='00000000-0000-0000-0000-0000000000e1'$$), 'rows:1');
+select pg_temp.expect('collector now sees both', pg_temp.coll($$select string_agg(id, ',' order by id) from records where kind='invoices'$$), 'iA,iB');
+select pg_temp.expect('deleted record visible as id only', pg_temp.run('boss', $$update records set data=null, deleted=true where id='cash'$$), 'rows:1');
+select pg_temp.expect('collector sees deletion', pg_temp.coll($$select count(*)::text from records where id='cash' and deleted$$), '1');
+select pg_temp.expect('owner stops collector', pg_temp.run('boss', $$select revoke_pos('11111111-1111-1111-1111-111111111111','00000000-0000-0000-0000-0000000000e1')$$), 'ok');
+select pg_temp.expect('stopped collector reads nothing', pg_temp.coll($$select count(*)::text from records$$), '0');
+select pg_temp.expect('collector row removed', (select count(*)::text from collectors), '0');
