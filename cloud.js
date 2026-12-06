@@ -545,8 +545,9 @@ const Cloud = (() => {
         }
         rerender();
       });
-      if (opt.gate) { $('#cUp', el).remove(); $('#cReset', el).remove(); }
-      else $('#cUp', el).onclick = e => run(e.target, async () => {
+      // شاشة القفل: «حساب جديد» لمحل جديد (بياخد شهر تجربة من السيرفر)
+      if (opt.gate) { $('#cReset', el).remove(); $('#cUp', el).textContent = '🆕 محل جديد؟ حساب جديد (تجربة شهر ببلاش)'; }
+      $('#cUp', el).onclick = e => run(e.target, async () => {
         const c = creds(); if (c.password.length < 6) throw new Error('كلمة السر قصيرة (6 أحرف على الأقل)');
         const j = await http('/auth/v1/signup', { method: 'POST', body: JSON.stringify(c) }, false);
         if (j && j.access_token) { setSession(j); toast('تم إنشاء الحساب'); rerender(); }
@@ -557,28 +558,33 @@ const Cloud = (() => {
     }
 
     if (!st.company) {
+      const gate = !!opt.gate;
       wrap(`<p>مسجّل باسم: <b>${esc(st.session.email || '')}</b></p><div id="cList" class="muted">جاري تحميل الشركات…</div>
-        <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
-        <p><b>شركة جديدة على السحابة</b> — سيتم رفع بياناتك الموجودة على هذا الجهاز إليها.</p>
-        ${fields([{ k: 'cname', l: 'اسم الشركة', full: 1 }], { cname: db.settings.company })}
-        <div class="form-actions"><button class="btn pri" id="cNew">إنشاء ورفع بياناتي</button><button class="btn" id="cOut">تسجيل الخروج</button></div>`);
+        <div id="cNewBox"${gate ? ' hidden' : ''}><hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+        <p><b>${gate ? '🆕 محل جديد — جرّب البرنامج شهر ببلاش' : 'شركة جديدة على السحابة'}</b>${gate ? '' : ' — سيتم رفع بياناتك الموجودة على هذا الجهاز إليها.'}</p>
+        ${fields([{ k: 'cname', l: gate ? 'اسم محلك' : 'اسم الشركة', full: 1 }], { cname: gate ? '' : db.settings.company })}
+        <div class="form-actions"><button class="btn pri" id="cNew">${gate ? 'ابدأ التجربة' : 'إنشاء ورفع بياناتي'}</button></div></div>
+        <div class="form-actions"><button class="btn" id="cOut">تسجيل الخروج</button></div>`);
       $('#cOut', el).onclick = () => { logout(); if (/^#\/(pos|sellersetup)/.test(location.hash)) route(); else rerender(); };
-      if (opt.gate) { const n = $('#cNew', el); n.closest('.form-actions').previousElementSibling.remove(); n.closest('.form-actions').previousElementSibling.remove(); n.remove(); }
-      else $('#cNew', el).onclick = async e => {
-        const name = $('[name=cname]', el).value.trim() || 'شركتي';
+      $('#cNew', el).onclick = async e => {
+        const name = $('[name=cname]', el).value.trim() || (gate ? '' : 'شركتي');
+        if (!name) return toast('اكتب اسم محلك', 1);
         e.target.disabled = true;
         try {
           const id = crypto.randomUUID();
           await http('/rest/v1/companies', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ id, name }) });
+          if (gate) { db.settings.company = name; save(); }
           Object.assign(st, { company: id, companyName: name, owner: true, lastPull: null, paidUntil: null }); markAllDirty();
-          snap = recs(); await sync(true); rerender();
+          snap = recs(); await sync(true);
+          if (gate) ownerHere(); else rerender();
         } catch (err) { toast(err.message, 1); e.target.disabled = false; }
       };
       http('/rest/v1/companies?select=id,name,owner&order=created_at').then(list => {
         const box = $('#cList', el); if (!box) return;
         box.innerHTML = list.length
           ? `<p><b>شركاتك على السحابة</b> — فتح شركة سيستبدل البيانات الموجودة على هذا الجهاز ببيانات السحابة.</p>` + list.map(c => `<div class="acts" style="margin-bottom:6px"><button class="btn" data-cid="${c.id}">📂 فتح: ${esc(c.name)}</button></div>`).join('')
-          : 'لا توجد شركات على السحابة بعد.';
+          : (gate ? '' : 'لا توجد شركات على السحابة بعد.');
+        if (!list.length) { const nb = $('#cNewBox', el); if (nb) nb.hidden = false; }
         $$('[data-cid]', box).forEach(b => (b.onclick = async () => {
           const c = list.find(x => x.id === b.dataset.cid);
           if ((db.invoices.length || db.items.length) && !confirm(`سيتم استبدال بيانات هذا الجهاز ببيانات "${c.name}" من السحابة. متابعة؟`)) return;

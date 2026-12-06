@@ -14,7 +14,7 @@ module.exports = [
       await p.evaluate(() => Cloud.sync(true)); await p.go('#/');
       assert.match(await p.$eval('#subBar', e => e.innerText), /باقي 3 أيام/);
       await p.evaluate(() => { db.items.push({ id: 'okIt', name: 'سكر' }); save(); });
-      await p.evaluate(() => Cloud.sync(true));
+      for (let i = 0; i < 20 && !p.cloud.pushed.some(x => x.id === 'okIt'); i++) { await p.evaluate(() => Cloud.sync(true)); await p.waitForTimeout(150); }
       assert.ok(p.cloud.pushed.some(x => x.id === 'okIt'), 'لازم يرتفع');
       assert.deepStrictEqual(p.errors, []);
     },
@@ -74,6 +74,33 @@ module.exports = [
       assert.ok(Math.abs(Date.parse(s.p_until) - want) < 864e5, 'سنة من آخر الاشتراك');
       await p.waitForSelector('[data-id=c3]'); await p.click('[data-id=c3] [data-set=stop]'); await p.waitForTimeout(400);
       assert.ok(Date.parse(p.cloud.adminSets.pop().p_until) <= Date.now());
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
+  {
+    name: 'محل جديد من شاشة القفل: حساب جديد ← اسم المحل ← «ابدأ التجربة» ← بيفتح البرنامج كامل (السيرفر بيعطيه شهر)',
+    fn: async base => {
+      const p = await page(base, { cloud: null, hash: '#/', cloudOpts: { companies: [] } });
+      assert.match(await p.text(), /البرنامج مقفول/);
+      await p.fill('[name=email]', 'new@shop.test'); await p.fill('[name=password]', '123456');
+      await p.click('#cUp'); await p.waitForSelector('#cNewBox:not([hidden])');
+      await p.click('#cNew'); await p.waitForTimeout(200);
+      assert.match(await p.text(), /البرنامج مقفول/, 'بلا اسم ما بيكمّل');
+      await p.fill('[name=cname]', 'محل الأمل');
+      await p.click('#cNew'); await p.waitForTimeout(1200);
+      assert.doesNotMatch(await p.text(), /البرنامج مقفول/);
+      assert.strictEqual(await p.evaluate(() => [Cloud.info().owner, db.settings.company]).then(x => x.join('|')), 'true|محل الأمل');
+      assert.ok(p.cloud.pushed.some(x => x.kind === 'settings'), 'إعدادات المحل ارتفعت');
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
+  {
+    name: 'شاشة القفل: صاحب محل عنده شركة ما بيطلعله «محل جديد» — بس شركته',
+    fn: async base => {
+      const p = await page(base, { cloud: null, hash: '#/' });
+      await p.fill('[name=email]', 'boss@test'); await p.fill('[name=password]', '123456');
+      await p.click('#cIn'); await p.waitForTimeout(800);
+      assert.strictEqual(await p.locator('#cNewBox:not([hidden])').count(), 0);
       assert.deepStrictEqual(p.errors, []);
     },
   },
