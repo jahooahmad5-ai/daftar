@@ -32,6 +32,7 @@ V.settings = (id, q, view) => {
     <div class="form-actions"><button class="btn pri">حفظ الإعدادات</button></div>
   </form>
   <div class="card" id="cloudCard"></div>
+  ${window.Cloud && Cloud.info().admin ? '<div class="card"><h3>👑 صاحب البرنامج</h3><p class="muted">اشتراكات كل المحلات: مين شغّال ومين خلص، وتمديد شهر أو سنة.</p><div class="acts"><a class="btn pri" href="#/admin">👑 الاشتراكات</a></div></div>' : ''}
   <div class="card"><h3>🧑‍💼 نقطة البيع (موبايلات المندوبين)</h3>
     <p class="muted">📷 <b>الباركود</b>: المندوب بيصوّره بموبايله ← بيوصلك طلب ← بتكبس «تفعيل» ← بتفتح عنده نقطة البيع بس. بلا إيميل ولا كلمة سر.</p>
     <div id="posDevs"></div>

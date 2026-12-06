@@ -86,6 +86,7 @@ const Cloud = (() => {
 
   /* ---------- رفع وتنزيل ---------- */
   async function push() {
+    if (expired()) return; // الاشتراك خلص: السيرفر رح يرفض — منخلّي التعديلات لحتى يتجدد
     // موبايل المندوب (وضع البيّاع) بيرفع فواتيره وسنداتها بس — ما بيلمس المواد ولا الحسابات ولا الإعدادات
     // (هيك ما بيرجّع سعر قديم فوق تعديلات المدير)
     if (typeof isSeller === 'function' && isSeller()) {
@@ -404,13 +405,14 @@ const Cloud = (() => {
           }
           // انوقف (أو المدير رفض إعادة التفعيل): منحفظ يلي ما ارتفع، ومنمسح باقي بيانات الشركة
           const x = makeStash(); keepStash(x);
-          Object.assign(st, { company: null, companyName: null, lastPull: null, lastSync: null, dirty: {}, res: {}, relink: 0, coll: null, collSig: '' }); saveSt();
+          Object.assign(st, { company: null, companyName: null, paidUntil: null, admin: false, lastPull: null, lastSync: null, dirty: {}, res: {}, relink: 0, coll: null, collSig: '' }); saveSt();
           if (typeof wipeLocalData === 'function') await wipeLocalData(true);
           busy = false; pill(); route();
           toast(x ? `⛔ هالموبايل انوقف — في ${x.docs.length} فاتورة/سند ما وصلوا للمدير، محفوظين عالموبايل` : '⛔ هالموبايل انوقف من المدير — انمسحت بيانات الشركة منه', 1);
           return;
         }
       }
+      await subCheck();
       await push();
       let forcePull = false;
       if (!st.owner) forcePull = await collCheck();
@@ -430,6 +432,21 @@ const Cloud = (() => {
     }
     busy = false; pill();
   }
+  /* ---------- الاشتراك: تجربة شهر، وبعدها للقراءة بس (السيرفر هو يلي بيقرّر) ---------- */
+  const expired = () => !!(configured() && st.company && st.paidUntil && Date.parse(st.paidUntil) <= Date.now());
+  async function subCheck() {
+    const was = expired();
+    try {
+      const l = await http('/rest/v1/companies?select=paid_until&id=eq.' + encodeURIComponent(st.company));
+      if (Array.isArray(l) && l.length) { st.paidUntil = l[0].paid_until || null; saveSt(); }
+    } catch (e) { /* قاعدة البيانات لسا بلا الاشتراكات */ }
+    if (st.owner) { try { st.admin = (await http('/rest/v1/rpc/is_app_admin', { method: 'POST', body: '{}' })) === true; saveSt(); } catch (e) { st.admin = false; } }
+    if (typeof subBar === 'function') subBar();
+    if (was && !expired()) toast('✅ انفتح الاشتراك — رجع الحفظ يشتغل');
+  }
+  // لوحة صاحب البرنامج
+  const adminList = () => http('/rest/v1/rpc/admin_companies', { method: 'POST', body: '{}' });
+  const adminSet = (id, until) => http('/rest/v1/rpc/admin_set_until', { method: 'POST', body: JSON.stringify({ p_company: id, p_until: until }) });
   const editingNow = () => $('#dlg').open || /^#\/(invoice|entry|voucher)\//.test(location.hash);
   let pullLater = false;
   function schedule(ms) { clearTimeout(debounce); debounce = setTimeout(() => sync(), ms); }
@@ -521,15 +538,16 @@ const Cloud = (() => {
         // الشركة لسا محفوظة عالموبايل: منتأكد مين صاحبها (إذا المدير دخل بموبايل كان عليه نقطة بيع ← بيرجع دفتر كامل)
         if (st.company) {
           const l = await http('/rest/v1/companies?select=id,name,owner&id=eq.' + encodeURIComponent(st.company));
-          if (!l || !l.length) Object.assign(st, { company: null, companyName: null, owner: false, lastPull: null, coll: null, collSig: '' });
+          if (!l || !l.length) Object.assign(st, { company: null, companyName: null, paidUntil: null, admin: false, owner: false, lastPull: null, coll: null, collSig: '' });
           else st.owner = l[0].owner === st.session.uid;
           saveSt();
           if (st.owner) { ownerHere(); return; }
         }
         rerender();
       });
-      if (opt.gate) { $('#cUp', el).remove(); $('#cReset', el).remove(); }
-      else $('#cUp', el).onclick = e => run(e.target, async () => {
+      // شاشة القفل: «حساب جديد» لمحل جديد (بياخد شهر تجربة من السيرفر)
+      if (opt.gate) { $('#cReset', el).remove(); $('#cUp', el).textContent = '🆕 محل جديد؟ حساب جديد (تجربة شهر ببلاش)'; }
+      $('#cUp', el).onclick = e => run(e.target, async () => {
         const c = creds(); if (c.password.length < 6) throw new Error('كلمة السر قصيرة (6 أحرف على الأقل)');
         const j = await http('/auth/v1/signup', { method: 'POST', body: JSON.stringify(c) }, false);
         if (j && j.access_token) { setSession(j); toast('تم إنشاء الحساب'); rerender(); }
@@ -540,28 +558,35 @@ const Cloud = (() => {
     }
 
     if (!st.company) {
+      const gate = !!opt.gate;
       wrap(`<p>مسجّل باسم: <b>${esc(st.session.email || '')}</b></p><div id="cList" class="muted">جاري تحميل الشركات…</div>
-        <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
-        <p><b>شركة جديدة على السحابة</b> — سيتم رفع بياناتك الموجودة على هذا الجهاز إليها.</p>
-        ${fields([{ k: 'cname', l: 'اسم الشركة', full: 1 }], { cname: db.settings.company })}
-        <div class="form-actions"><button class="btn pri" id="cNew">إنشاء ورفع بياناتي</button><button class="btn" id="cOut">تسجيل الخروج</button></div>`);
+        <div id="cNewBox"${gate ? ' hidden' : ''}><hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+        <p><b>${gate ? '🆕 محل جديد — جرّب البرنامج شهر ببلاش' : 'شركة جديدة على السحابة'}</b>${gate ? '' : ' — سيتم رفع بياناتك الموجودة على هذا الجهاز إليها.'}</p>
+        ${fields([{ k: 'cname', l: gate ? 'اسم محلك' : 'اسم الشركة', full: 1 }], { cname: gate ? '' : db.settings.company })}
+        <div class="form-actions"><button class="btn pri" id="cNew">${gate ? 'ابدأ التجربة' : 'إنشاء ورفع بياناتي'}</button></div></div>
+        <div class="form-actions"><button class="btn" id="cOut">تسجيل الخروج</button></div>`);
       $('#cOut', el).onclick = () => { logout(); if (/^#\/(pos|sellersetup)/.test(location.hash)) route(); else rerender(); };
-      if (opt.gate) { const n = $('#cNew', el); n.closest('.form-actions').previousElementSibling.remove(); n.closest('.form-actions').previousElementSibling.remove(); n.remove(); }
-      else $('#cNew', el).onclick = async e => {
-        const name = $('[name=cname]', el).value.trim() || 'شركتي';
+      $('#cNew', el).onclick = async e => {
+        const name = $('[name=cname]', el).value.trim() || (gate ? '' : 'شركتي');
+        if (!name) return toast('اكتب اسم محلك', 1);
         e.target.disabled = true;
         try {
           const id = crypto.randomUUID();
           await http('/rest/v1/companies', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ id, name }) });
-          Object.assign(st, { company: id, companyName: name, owner: true, lastPull: null }); markAllDirty();
-          snap = recs(); await sync(true); rerender();
+          // محل جديد بيبلّش فاضي: ولا شي من بيانات محل تاني كان على هالموبايل بيرتفع لعنده
+          // (تسجيل الخروج ما بيمسح الموبايل) — وبنحفظ نسخة «قبل آخر رجوع» احتياط
+          if (gate) { if (typeof snapshotPre === 'function') await snapshotPre(); db = seed(); db.settings.company = name; save(); }
+          Object.assign(st, { company: id, companyName: name, owner: true, lastPull: null, paidUntil: null }); markAllDirty();
+          snap = recs(); await sync(true);
+          if (gate) ownerHere(); else rerender();
         } catch (err) { toast(err.message, 1); e.target.disabled = false; }
       };
       http('/rest/v1/companies?select=id,name,owner&order=created_at').then(list => {
         const box = $('#cList', el); if (!box) return;
         box.innerHTML = list.length
           ? `<p><b>شركاتك على السحابة</b> — فتح شركة سيستبدل البيانات الموجودة على هذا الجهاز ببيانات السحابة.</p>` + list.map(c => `<div class="acts" style="margin-bottom:6px"><button class="btn" data-cid="${c.id}">📂 فتح: ${esc(c.name)}</button></div>`).join('')
-          : 'لا توجد شركات على السحابة بعد.';
+          : (gate ? '' : 'لا توجد شركات على السحابة بعد.');
+        if (!list.length) { const nb = $('#cNewBox', el); if (nb) nb.hidden = false; }
         $$('[data-cid]', box).forEach(b => (b.onclick = async () => {
           const c = list.find(x => x.id === b.dataset.cid);
           if ((db.invoices.length || db.items.length) && !confirm(`سيتم استبدال بيانات هذا الجهاز ببيانات "${c.name}" من السحابة. متابعة؟`)) return;
@@ -630,7 +655,7 @@ const Cloud = (() => {
   }
   async function openCompany(c) {
     const backup = db;
-    Object.assign(st, { company: c.id, companyName: c.name, owner: c.owner === st.session.uid, lastPull: null, dirty: {}, coll: null, collSig: '' });
+    Object.assign(st, { company: c.id, companyName: c.name, owner: c.owner === st.session.uid, lastPull: null, dirty: {}, coll: null, collSig: '', paidUntil: null, admin: false });
     db = { ...seed(), accounts: [], items: [], groups: [], invoices: [], vouchers: [], entries: [], seq: {} };
     try {
       if (!st.owner) await collCheck(); // محصّل ديون؟ منعرف قبل التنزيل
@@ -650,7 +675,7 @@ const Cloud = (() => {
       if (st.owner) ownerHere();
       else if (typeof applySellerUI === 'function') { applySellerUI(); setTimeout(() => { location.hash = '#/'; route(); }, 50); }
     } catch (e) {
-      db = backup; Object.assign(st, { company: null, companyName: null, lastPull: null, dirty: {}, coll: null, collSig: '' }); saveSt(); snap = recs();
+      db = backup; Object.assign(st, { company: null, companyName: null, paidUntil: null, admin: false, lastPull: null, dirty: {}, coll: null, collSig: '' }); saveSt(); snap = recs();
       throw e;
     }
   }
@@ -824,7 +849,7 @@ const Cloud = (() => {
   function logout() {
     const { url, key } = cfg();
     if (st.session) fetch(url + '/auth/v1/logout', { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + st.session.access_token } }).catch(() => {});
-    Object.assign(st, { session: null, company: null, companyName: null, owner: false, lastPull: null, lastSync: null, dirty: {}, posReq: null, coll: null, collSig: '' });
+    Object.assign(st, { session: null, company: null, companyName: null, paidUntil: null, admin: false, owner: false, lastPull: null, lastSync: null, dirty: {}, posReq: null, coll: null, collSig: '' });
     saveSt(); pill();
   }
 
@@ -842,7 +867,7 @@ const Cloud = (() => {
 
   // عضو بشركة مش صاحبها (متل المندوب) = وضع البيّاع تلقائياً على موبايله
   if (typeof applySellerUI === 'function') setTimeout(() => { applySellerUI(); route(); }, 0); // كمان شاشة القفل بتحتاج Cloud جاهز
-  return { track, card, sync, pill, reserve, take, posJoin, posCheck, ownerSwitch, posList, posApprove, posRevoke, posNotify, collApprove, collList, collSet, collUnset, cloudBackup, rejFetch, rejDone, rejects: () => rejects, repSeen: () => repSeen, stale: () => stale(), backupList, backupGet, info: () => ({ bakAt: st.bakAt || 0, bakDay: st.bakDay || '', bakErr: st.bakErr || '',  linked: linked(), pending: pending(), busy, lastSync: st.lastSync, configured: configured(), owner: !!(linked() && st.owner), member: !!(configured() && st.company && !st.owner), collector: !!(configured() && st.company && !st.owner && st.coll), coll: st.coll || null, company: st.company || '', posReq: st.posReq || null, signedIn: !!st.session, relink: !!st.relink, stash: readStash(), email: st.session?.email || '' }) };
+  return { track, card, sync, pill, reserve, take, posJoin, posCheck, ownerSwitch, posList, posApprove, posRevoke, posNotify, collApprove, collList, collSet, collUnset, cloudBackup, rejFetch, rejDone, rejects: () => rejects, adminList, adminSet, subCheck, repSeen: () => repSeen, stale: () => stale(), backupList, backupGet, info: () => ({ bakAt: st.bakAt || 0, bakDay: st.bakDay || '', bakErr: st.bakErr || '',  linked: linked(), pending: pending(), busy, lastSync: st.lastSync, configured: configured(), owner: !!(linked() && st.owner), member: !!(configured() && st.company && !st.owner), collector: !!(configured() && st.company && !st.owner && st.coll), coll: st.coll || null, company: st.company || '', posReq: st.posReq || null, signedIn: !!st.session, relink: !!st.relink, stash: readStash(), email: st.session?.email || '', paidUntil: (configured() && st.company && st.paidUntil) || null, expired: expired(), admin: !!(linked() && st.owner && st.admin) }) };
 })();
 window.Cloud = Cloud;
 if (/^#\/settings/.test(location.hash)) route();

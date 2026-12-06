@@ -217,6 +217,33 @@ function collPick(r, c, done) {
 let keepScrollY = null;
 // أول صفحة بعد ما فتح البرنامج (أو رجع حمّل لحالو بنص الشغل)
 let booted = false;
+/* ---- الاشتراك: تجربة شهر، وبعدها للقراءة بس ---- */
+const readOnly = () => !!(window.Cloud && Cloud.info().expired);
+const SUB_CONTACT = 'تواصل مع صاحب البرنامج لتجديد الاشتراك';
+// شريط فوق كل الصفحات: «خلص» أو «باقي كم يوم» (آخر 7 أيام)
+function subBar() {
+  const main = document.getElementById('view'); if (!main) return;
+  let b = document.getElementById('subBar');
+  const i = window.Cloud ? Cloud.info() : {}, end = i.paidUntil ? Date.parse(i.paidUntil) : 0;
+  const left = end ? Math.ceil((end - Date.now()) / 864e5) : 99;
+  const html = i.expired ? `⛔ <b>انتهى الاشتراك</b> — البرنامج صار للقراءة بس (بتقدر تشوف وتطبع، بس ما بينحفظ شي جديد). بياناتك كلها محفوظة. ${SUB_CONTACT}.`
+    : left <= 7 ? `⏳ باقي <b>${left} ${left === 1 ? 'يوم' : 'أيام'}</b> على نهاية الاشتراك (${isoLocal(new Date(end))}) — ${SUB_CONTACT}.` : '';
+  if (!html) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'subBar'; main.parentNode.insertBefore(b, main); }
+  b.className = 'sub-bar' + (i.expired ? ' sub-end' : '');
+  if (b.innerHTML !== html) b.innerHTML = html;
+}
+// حاول يحفظ والاشتراك خالص: منقلّه، ومنرجّع البرنامج لآخر شي محفوظ (التعديل ما انحفظ)
+function expiredStop() {
+  if (document.getElementById('subStop')) return;
+  const o = document.createElement('div'); o.id = 'subStop'; o.className = 'sub-stop';
+  o.innerHTML = `<div class="card"><p style="font-size:44px;margin:0">⛔</p><h3>انتهى الاشتراك</h3>
+    <p>البرنامج صار <b>للقراءة بس</b>، فهالتعديل <b>ما انحفظ</b>.<br>بياناتك كلها محفوظة وما رح تنمسح — ${SUB_CONTACT}.</p>
+    <button type="button" class="btn pri" id="subOk">تمام</button></div>`;
+  document.body.appendChild(o);
+  setTimeout(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }, 0);
+  o.querySelector('#subOk').onclick = () => { leaveGuard = null; location.reload(); };
+}
 // الفاتورة المفتوحة: ما منطلع منها إلا إذا انحفظت أو انحذفت
 let leaveGuard = null, curHash = location.hash;
 window.addEventListener('beforeunload', e => { if (leaveGuard && leaveGuard.dirty()) { e.preventDefault(); e.returnValue = ''; } });
@@ -297,7 +324,7 @@ function route() {
   const nav = NAV_MAP[key] || key;
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === nav));
   document.body.classList.remove('menu-open');
-  V[key](id, q, view); booted = true;
+  V[key](id, q, view); booted = true; subBar();
   // بعد «حفظ» منضل بنفس المكان بالصفحة؛ غير هيك منطلع لفوق
   if (keepScrollY != null) { const y = keepScrollY; keepScrollY = null; window.scrollTo(0, y); requestAnimationFrame(() => window.scrollTo(0, y)); }
   else window.scrollTo(0, 0);

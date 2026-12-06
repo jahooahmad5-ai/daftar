@@ -9,7 +9,7 @@ module.exports = [
     fn: async base => {
       const p = await page(base, { cloud: null, hash: '#/reports' });
       assert.match(await p.text(), /البرنامج مقفول/);
-      assert.strictEqual(await p.locator('#cUp').count(), 0, 'ما لازم يطلع زر إنشاء حساب');
+      assert.match(await p.locator('#cUp').innerText(), /محل جديد/, 'زر «محل جديد» (تجربة شهر) بس — ولا شي من بيانات حدا');
       assert.strictEqual(await p.locator('#menuBtn').isVisible(), false, 'القائمة لازم تكون مخفية');
       assert.deepStrictEqual(p.errors, []);
     },
