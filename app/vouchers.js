@@ -37,7 +37,8 @@ V.voucher = (id, q, view) => {
   const others = custMode ? customers().filter(a => !isWalkin(a.id) || (orig && orig.acc === a.id))
     : postable().filter(a => !isUnder(a.id, 'cashGroup') && a.id !== 'inventory' && (!isWalkin(a.id) || (orig && orig.acc === a.id)));
   let accId = orig ? orig.acc : q.acc || '';
-  const v = orig || { date: today(), amount: '', cur: 'base', rate: db.settings.rate || '', note: '', cashAcc: cashAccounts()[0]?.id || '' };
+  // نسخة للتعديل: السند المحفوظ ما بيتغيّر إلا لما تكبس «حفظ»
+  const v = orig ? { ...orig } : { date: today(), amount: '', cur: 'base', rate: db.settings.rate || '', note: '', cashAcc: cashAccounts()[0]?.id || '' };
   if (!orig) reserveNo(type);
   const boxes = cashAccounts();
   const draw = () => {
@@ -112,14 +113,15 @@ V.voucher = (id, q, view) => {
     if (!v.cashAcc) return toast('ما في صندوق', 1);
     const o = { date: v.date, amount, acc: accId, cashAcc: v.cashAcc, note: v.note || '', cur: v.cur, rate: v.cur === 'fx' ? R : '' };
     let sv = orig;
-    if (orig) Object.assign(orig, o, { type });
+    // تغيّر نوع السند (قبض ↔ دفع): بياخد رقم جديد من سلسلة النوع الجديد (حتى ما يتكرر)
+    if (orig) { const nt = orig.type !== type; if (nt) { delete orig.nl; } Object.assign(orig, o, { type }, nt ? newNo(type) : {}); }
     else db.vouchers.push(sv = { id: uid(), type, ...newNo(type), created: Date.now(), ...o });
     save(); toast(`✅ انحفظ ${type === 'receipt' ? 'سند القبض' : 'سند الدفع'} رقم ${sv.no}`);
     go('#/voucher/' + sv.id + (custMode ? '?mode=cust' : ''));
     if (andWa) sendWa(sv);
   };
   onAct(view, {
-    type: t => { if (orig && orig.type !== t && !confirm('تغيير نوع السند؟')) return; type = t; if (!orig) reserveNo(t); draw(); },
+    type: t => { if (orig && orig.type !== t && type === orig.type && !confirm('تغيير نوع السند؟ (بياخد رقم جديد)')) return; type = t; reserveNo(t); draw(); },
     reset: () => go('#/voucher/new?type=' + type + mq + (accId ? '&acc=' + accId : '')),
     pick, save: () => doSave(false), saveWa: () => doSave(true),
     wa: () => (orig ? sendWa(orig) : toast('احفظ السند أول', 1)),

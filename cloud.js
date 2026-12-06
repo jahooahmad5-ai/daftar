@@ -368,6 +368,8 @@ const Cloud = (() => {
     const was = !!st.collSig;
     st.collSig = sig; st.coll = row; st.collFullAt = 0; st.lastPull = null;
     if (row) { try { localStorage.setItem('daftar_rep_name', row.name); } catch (e) { /* */ } }
+    // فواتير لسا ما ارتفعت (المحصّل ما بيقدر يرفع فواتير): ما بتضيع — بتروح للمدير متل «تعديل ما انقبل» وهو بيقرّر
+    if (row) db.invoices.filter(i => st.dirty['invoices/' + i.id]).forEach(i => queueReject({ kind: 'invoices', id: i.id, data: JSON.parse(JSON.stringify(i)), deleted: false }));
     // منمسح كل شي إلا السندات يلي لسا ما ارتفعت (والترقيم)
     const keep = db.vouchers.filter(v => st.dirty['vouchers/' + v.id]);
     Object.keys(st.dirty).forEach(k => { if (!/^(vouchers|seq)\//.test(k)) delete st.dirty[k]; });
@@ -375,6 +377,7 @@ const Cloud = (() => {
     _eng = null; _acc = null; snap = recs();
     try { const j = JSON.stringify(db); if (window.Store) Store.write(j); else localStorage.setItem(DBKEY, j); } catch (e) { /* */ }
     saveSt();
+    await sendRejects();
     if (typeof applySellerUI === 'function') applySellerUI();
     toast(row ? (was ? '💰 المدير غيّر زباينك — عم تنزل قائمتك الجديدة' : '💰 هالموبايل صار لتحصيل الديون — عم تنزل زباينك') : '✓ هالموبايل رجع نقطة بيع عادية', 0);
     return true;
@@ -427,12 +430,12 @@ const Cloud = (() => {
     }
     busy = false; pill();
   }
-  const editingNow = () => $('#dlg').open || /^#\/(invoice|entry)\//.test(location.hash);
+  const editingNow = () => $('#dlg').open || /^#\/(invoice|entry|voucher)\//.test(location.hash);
   let pullLater = false;
   function schedule(ms) { clearTimeout(debounce); debounce = setTimeout(() => sync(), ms); }
   function refreshView() {
     const h = location.hash;
-    const editing = $('#dlg').open || /^#\/(invoice|entry)\//.test(h) || /^#\/settings/.test(h);
+    const editing = $('#dlg').open || /^#\/(invoice|entry|voucher)\//.test(h) || /^#\/settings/.test(h);
     if (editing) toast('☁️ وصلت تحديثات من جهاز آخر');
     else route();
   }

@@ -86,6 +86,11 @@ V.invoice = (id, q, view) => {
   // مسودة الفاتورة الجديدة: بتنحفظ أول بأول حتى ما يضيع شي إذا انسكّر البرنامج أو عمل تحديث
   // الفاتورة الجديدة إلها مسودة، والفاتورة المحفوظة إلها مسودة تعديلات لحالها
   const DRAFT = orig ? 'daftar_draft_edit_' + orig.id : 'daftar_draft_' + inv.type;
+  // لمعرفة إذا في تغييرات على الفاتورة المحفوظة لسا ما انحفظت (كل خانة بتأثر عالحساب: الصندوق، العملة وسعر الصرف كمان)
+  const sigOf = (lines, f) => JSON.stringify([lines.map(l => [l.item, num(l.qty), num(l.price), num(l.cp), l.vn || '']).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
+    f.date, f.pay, f.party || '', num(f.discount), num(f.addition), String(f.note || ''), f.pay === 'credit' ? num(f.payment) : 0,
+    f.pay === 'cash' ? f.cashAcc || '' : '', f.cur || 'base', f.cur === 'fx' ? num(f.rate) : 0, String(f.addNote || '').trim()]);
+  const baseSig = orig ? sigOf(orig.lines, { ...orig, payment: db.vouchers.filter(v => v.inv === orig.id).reduce((x, v) => x + num(v.amount), 0) }) : '';
   let draftPay = 0, restored = false;
   {
     try {
@@ -94,6 +99,8 @@ V.invoice = (id, q, view) => {
       let d = JSON.parse(localStorage.getItem(DRAFT) || 'null');
       // مسودة الفاتورة الجديدة بتنتسى بعد 3 ساعات (ما بتضل تطلع كل ما تفتح فاتورة)
       if (d && !orig && !(Date.now() - num(d.at) < 3 * 3600e3)) { localStorage.removeItem(DRAFT); d = null; }
+      // مسودة تعديلات على فاتورة محفوظة: إذا الفاتورة انعدّلت بعدها (من جهاز تاني) المسودة قديمة — ما منرجّعها فوق التعديل الجديد
+      if (d && orig && d.base !== baseSig) { localStorage.removeItem(DRAFT); d = null; setTimeout(() => toast('ℹ️ الفاتورة انعدّلت من جهاز تاني — تعديلاتك القديمة يلي ما انحفظت انشالت', 1), 300); }
       if (d && Array.isArray(d.lines) && d.lines.length) {
         Object.assign(inv, d.inv, { lines: d.lines.filter(l => db.items.some(x => x.id === l.item)) });
         draftPay = num(d.payment); restored = orig ? true : inv.lines.length > 0;
@@ -114,10 +121,6 @@ V.invoice = (id, q, view) => {
   }
   // منحجز رقم الفاتورة (ورقم سند الدفعة) من السيرفر من هلق، حتى الحفظ يكون فوري
   if (!orig) { const sfx = isSeller() ? '@' + myRep() : ''; reserveNo(inv.type + sfx); reserveNo((['sale', 'purchaseReturn'].includes(inv.type) ? 'receipt' : 'payment') + sfx); }
-  // لمعرفة إذا في تغييرات على الفاتورة المحفوظة لسا ما انحفظت
-  const sigOf = (lines, f) => JSON.stringify([lines.map(l => [l.item, num(l.qty), num(l.price), num(l.cp), l.vn || '']).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
-    f.date, f.pay, f.party || '', num(f.discount), num(f.addition), String(f.note || ''), f.pay === 'credit' ? num(f.payment) : 0]);
-  const baseSig = orig ? sigOf(orig.lines, { ...orig, payment: db.vouchers.filter(v => v.inv === orig.id).reduce((x, v) => x + num(v.amount), 0) }) : '';
   inv.lines = inv.lines.filter(l => l.item);
   if (!inv.cur) inv.cur = 'base';
   if (!inv.rate) inv.rate = db.settings.rate || '';
@@ -255,7 +258,7 @@ V.invoice = (id, q, view) => {
     {
       try {
         if (!dirty) localStorage.removeItem(DRAFT);
-        else localStorage.setItem(DRAFT, JSON.stringify({ lines: inv.lines, payment: val('payment'), inv: fields, at: Date.now() }));
+        else localStorage.setItem(DRAFT, JSON.stringify({ lines: inv.lines, payment: val('payment'), inv: fields, at: Date.now(), base: baseSig }));
       } catch (e) { /* */ }
     }
     // عدد القطع: صغير فوق عاليسار (بشريط البرنامج)، وبالكمبيوتر جنب العنوان
@@ -307,6 +310,8 @@ V.invoice = (id, q, view) => {
   };
   // تحويل سعر من الليرة إلى عملة الفاتورة الحالية
   const toDoc = base => (inv.cur === 'fx' && rate() ? r2(base / rate()) : base);
+  // فاتورة بالدولار بلا سعر صرف: ما منضيف مواد (سعرها بالليرة رح ينحسب دولار وينضرب بالسعر بعدين)
+  const noRate = () => { if (inv.cur !== 'fx' || rate() > 0) return false; toast('اكتب سعر الصرف للفاتورة أول — بعدين ضيف المواد', 1); const r = $('[name=rate]', view); if (r) { openMore(); r.focus(); } return true; };
   // سعر المبيع: آخر سعر بعناه لهالزبون بنفس المادة، وإذا ما في منرجع لسعر بطاقة المادة
   // سياسة التسعير: آخر سعر مبيع لهالزبون بهالمادة — وإذا ما في (أو «زبون عام») سعر بطاقة المادة
   // (مرتجع المبيع بياخد آخر سعر مبيع للزبون)
@@ -397,6 +402,7 @@ V.invoice = (id, q, view) => {
   };
   const addItem = (it, vn) => {
     if (needParty()) { scanIn.value = ''; sugg.hidden = true; return pickParty(() => addItem(it, vn)); }
+    if (noRate()) { scanIn.value = ''; sugg.hidden = true; return; }
     lastId = it.id;
     // الصنف المكرر بينضاف بسطر جديد لحاله (ما بيندمج مع القديم)
     const ex = inv.lines.find(l => l.item === it.id && (l.vn || '') === (vn || ''));
@@ -411,6 +417,7 @@ V.invoice = (id, q, view) => {
   const showPay = () => { $('[name=payment]', view).value = payNow || ''; if (payNow && val('pay') !== 'credit') { $('[name=pay]', view).value = 'credit'; toggles(); } totals(); };
   const fromPaste = r => {
     if (!r.party && needParty()) return pickParty(() => fromPaste(r));
+    if (noRate()) return;
     if (r.party) {
       const sel = $('[name="party"]', view);
       if (![...sel.options].some(o => o.value === r.party)) sel.add(new Option(accName(r.party), r.party));
@@ -687,7 +694,7 @@ V.invoice = (id, q, view) => {
     else if (['discount', 'addition', 'rate'].includes(e.target.name)) totals();
     else if (e.target.name === 'party') totals();
   };
-  view.onchange = e => {
+  const onCh = view.onchange = e => {
     // تغيير النوع بالسطر ← منحدّث اسمه فوق
     if (e.target.dataset && e.target.dataset.f === 'vn') { const c = e.target.closest('.ln-card'); if (c) { const l = inv.lines[c.dataset.i]; if (!l.vn) delete l.vn; draw(+c.dataset.i); } return; }
     if (e.target.name === 'pay') {
@@ -706,7 +713,12 @@ V.invoice = (id, q, view) => {
     }
     else if (e.target.name === 'cur') {
       const to = e.target.value, R = rate();
-      if (to === 'fx' && !R) { toast('أدخل سعر الصرف أولاً (من الإعدادات أو من الرئيسية)', 1); }
+      if (to === 'fx' && !R) {
+        // بلا سعر صرف ما منحوّل للدولار: الأسعار رح تنحسب غلط
+        const r = num(prompt(`سعر الصرف: كم ${cur()} لكل 1 ${FX().sym}؟`, '') || 0);
+        if (!(r > 0)) { e.target.value = inv.cur; return toast('ما تغيّرت العملة — بدها سعر صرف', 1); }
+        $('[name=rate]', view).value = r; return onCh(e);
+      }
       if (R && to !== inv.cur && inv.lines.some(l => num(l.price)) && confirm('تحويل الأسعار المدخلة إلى العملة الجديدة حسب سعر الصرف؟')) {
         const c = x => (num(x) ? r2(to === 'fx' ? num(x) / R : num(x) * R) : x);
         inv.lines.forEach(l => { l.price = c(l.price); l.cp = c(l.cp); });
@@ -737,6 +749,12 @@ V.invoice = (id, q, view) => {
     if (pay === 'cash' && !cashAcc) return toast('اختر الصندوق', 1);
     if (!val('date')) return toast('أدخل التاريخ', 1);
     if (inv.cur === 'fx' && rate() <= 0) return toast('أدخل سعر الصرف للفاتورة', 1);
+    // الحسم والإضافة: ما بيكونوا بالسالب، والحسم ما بيطلع أكبر من الفاتورة (بيخرب الكلفة والأرباح)
+    {
+      const gross = r2(lines.reduce((t, l) => t + l.qty * l.price, 0)), dsc = num(val('discount')), add = num(val('addition'));
+      if (dsc < 0 || add < 0) return toast('الحسم والإضافة ما بيكونوا بالسالب', 1);
+      if (dsc > gross + add + 0.001) return toast(`الحسم (${fmt(dsc)}) أكبر من مجموع الفاتورة (${fmt(r2(gross + add))})`, 1);
+    }
     // سعر المبيع ما بيزيد أكتر من 15٪ عن سعر المبيع ببطاقة المادة — ولا حتى إذا آخر سعر للزبون كان أعلى
     if (inv.type === 'sale') {
       const bad = inv.lines.findIndex(l => {
@@ -782,7 +800,6 @@ V.invoice = (id, q, view) => {
         if (card) { card.scrollIntoView({ block: 'center' }); card.classList.add('ln-bad'); setTimeout(() => card.classList.remove('ln-bad'), 4000); }
         return toast(priceBadMsg(it.name, t.sellPrice, t.buyPrice) + ' — كبّس ✏️ جنب المادة', 1);
       }
-      lines.forEach(l => { const it = db.items.find(x => x.id === l.item); if (it) fillPrices(it, toBase(l.price)); });
     }
     // سيارة المندوب: بيبيع أكتر من اللي معه؟ تنبيه (أو منع إذا المدير مختار هيك)
     if (invLoc !== SHOP && inv.type === 'sale') {
@@ -798,6 +815,8 @@ V.invoice = (id, q, view) => {
         if (!confirm(`⚠️ ${isSeller() ? 'هالكمية أكتر من اللي معك بالسيارة' : `هالكمية أكتر من اللي بسيارة ${cn}`}:\n${msg}\n\nبدك تكمّل؟`)) return;
       }
     }
+    // أسعار ناقصة ببطاقة المادة: منعبّيها بس بعد ما مرقت كل الفحوصات (إذا لغيت الحفظ ما بيتغيّر شي)
+    if (inv.type === 'sale') lines.forEach(l => { const it = db.items.find(x => x.id === l.item); if (it) fillPrices(it, toBase(l.price)); });
     const out = { ...inv, date: val('date'), pay, party, cashAcc: pay === 'cash' ? cashAcc : '', cur: inv.cur, rate: inv.cur === 'fx' ? rate() : '', discount: num(val('discount')), addition: num(val('addition')), addNote: val('addNote').trim(), note: val('note'), lines };
     if (!orig) {
       // فواتير المندوب: معزولة بترقيم لحالها واسمه عليها
@@ -913,7 +932,7 @@ V.invoice = (id, q, view) => {
     dirty: () => {
       if (!document.body.contains(view) || !$('[name=date]', view)) return false;
       if (!orig) return inv.lines.some(l => l.item);
-      const f = { date: val('date'), pay: val('pay'), party: val('party'), discount: val('discount'), addition: val('addition'), note: val('note'), payment: val('payment') };
+      const f = { date: val('date'), pay: val('pay'), cashAcc: val('cashAcc'), party: val('party'), cur: inv.cur, rate: val('rate'), discount: val('discount'), addition: val('addition'), addNote: val('addNote'), note: val('note'), payment: val('payment') };
       return sigOf(inv.lines, f) !== baseSig;
     },
     ask: target => {
