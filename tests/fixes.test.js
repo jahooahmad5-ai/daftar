@@ -30,6 +30,7 @@ module.exports = [
       await p.fill('[name=amount]', '50000'); await p.dispatchEvent('[name=amount]', 'input');
       assert.strictEqual(await p.evaluate(() => db.vouchers.find(v => v.id === 'v1').amount), 500, 'قبل الحفظ ما لازم يتغيّر');
       await p.go('#/vouchers');
+      await p.click('#lvDel'); await p.waitForTimeout(300); // «تراجع عن التعديلات»
       await p.evaluate(() => save());
       assert.strictEqual(await p.evaluate(() => db.vouchers.find(v => v.id === 'v1').amount), 500, 'رجعت بلا حفظ ← بيضل 500');
       // الحفظ بيمشي عادي
@@ -137,6 +138,41 @@ module.exports = [
       await p.fill('[data-buy=au]', '900'); await p.click('[data-act=fixbuy][data-id=au]'); await p.waitForTimeout(400);
       const r = await p.evaluate(() => [db.items.find(i => i.id === 'au').buyPrice, db.invoices.find(i => i.id === 'nb').lines[0].price]);
       assert.deepStrictEqual(r, [900, 800], 'البطاقة تعدّلت، والفاتورة القديمة ما انلمست');
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
+  {
+    name: 'السند: الطلعة وفيه تعديلات ما انحفظت بتسأل — «تراجع» بيرجّعه متل ما كان، و«حفظ» بيحفظ وبيكمّل',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER });
+      await seed(p);
+      await p.evaluate(() => { db.vouchers.push({ id: 'v1', type: 'receipt', no: 4, date: today(), acc: 'c1', cashAcc: 'cash', amount: 500, cur: 'base', rate: '', note: '', created: 1 }); save(); });
+      const dlgTitle = () => p.evaluate(() => { const d = document.getElementById('dlg'); return d.open ? d.querySelector('h3').textContent : ''; });
+      // بلا تعديل: ما في سؤال
+      await p.go('#/voucher/v1'); await p.go('#/vouchers');
+      assert.strictEqual(await dlgTitle(), ''); assert.match(p.url(), /#\/vouchers$/);
+      // تعديل ← طلعة ← سؤال ← تراجع
+      await p.go('#/voucher/v1');
+      await p.fill('[name=amount]', '900'); await p.dispatchEvent('[name=amount]', 'input');
+      await p.go('#/vouchers');
+      assert.match(await dlgTitle(), /السند لسا ما انحفظ/);
+      assert.match(p.url(), /#\/voucher\/v1/, 'لسا عالسند لحتى تختار');
+      await p.click('#lvDel'); await p.waitForTimeout(300);
+      assert.match(p.url(), /#\/vouchers$/);
+      assert.strictEqual(await p.evaluate(() => db.vouchers.find(v => v.id === 'v1').amount), 500);
+      // تعديل ← طلعة ← حفظ
+      await p.go('#/voucher/v1');
+      await p.fill('[name=note]', 'دفعة أولى'); await p.dispatchEvent('[name=note]', 'input');
+      await p.go('#/');
+      await p.click('#lvSave'); await p.waitForTimeout(300);
+      assert.strictEqual(await p.evaluate(() => db.vouchers.find(v => v.id === 'v1').note), 'دفعة أولى');
+      assert.doesNotMatch(p.url(), /voucher/);
+      // سند جديد فيه مبلغ وما انحفظ
+      await p.go('#/voucher/new?type=receipt');
+      await p.fill('[name=amount]', '300'); await p.dispatchEvent('[name=amount]', 'input');
+      await p.go('#/vouchers');
+      assert.match(await dlgTitle(), /السند لسا ما انحفظ/);
+      await p.click('#lvDel'); await p.waitForTimeout(300);
       assert.deepStrictEqual(p.errors, []);
     },
   },

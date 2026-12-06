@@ -105,7 +105,7 @@ V.voucher = (id, q, view) => {
   };
   // 🟢 إرسال السند للزبون عالواتساب (المندوب: بيطلب من المدير يبعته متل الفاتورة)
   const sendWa = d => (isSeller() ? repWaAsk('vouchers', d) : waSendDoc('vouchers', d));
-  const doSave = andWa => {
+  const doSave = (andWa, target) => {
     const amount = r2(num(v.amount)), R = num(v.rate);
     if (!accId) { toast('اختار الحساب', 1); return pick(); }
     if (amount <= 0) return toast('أدخل مبلغاً صحيحاً', 1);
@@ -117,7 +117,8 @@ V.voucher = (id, q, view) => {
     if (orig) { const nt = orig.type !== type; if (nt) { delete orig.nl; } Object.assign(orig, o, { type }, nt ? newNo(type) : {}); }
     else db.vouchers.push(sv = { id: uid(), type, ...newNo(type), created: Date.now(), ...o });
     save(); toast(`✅ انحفظ ${type === 'receipt' ? 'سند القبض' : 'سند الدفع'} رقم ${sv.no}`);
-    go('#/voucher/' + sv.id + (custMode ? '?mode=cust' : ''));
+    leaveGuard = null;
+    go(target || '#/voucher/' + sv.id + (custMode ? '?mode=cust' : ''));
     if (andWa) sendWa(sv);
   };
   onAct(view, {
@@ -145,11 +146,30 @@ V.voucher = (id, q, view) => {
     calc: () => { $('[name=amount]', view).focus(); if (window.Calc) Calc.toggle(); },
     share: () => (orig ? voucherPrintAsk(orig) : toast('احفظ السند أول', 1)),
     another: () => go('#/voucher/new?type=' + type + mq),
-    del: () => { if (!confirm('حذف السند؟')) return; db.vouchers = db.vouchers.filter(x => x.id !== orig.id); save(); toast('تم الحذف'); go('#/vouchers'); },
+    del: () => { if (!confirm('حذف السند؟')) return; db.vouchers = db.vouchers.filter(x => x.id !== orig.id); save(); toast('تم الحذف'); leaveGuard = null; go('#/vouchers'); },
     settle: () => settleDebt(accId),
     openMv: k => { const [src, ref] = k.split(':'); if (src === 'invoice') go('#/invoice/' + ref); else if (src === 'voucher' && ref !== (orig && orig.id)) go('#/voucher/' + ref); },
   });
   draw();
+  // ما في طلعة من السند وفيه تعديلات ما انحفظت إلا بسؤال (حفظ / تراجع)
+  const sigV = x => JSON.stringify([x.date, r2(num(x.amount)), x.cur || 'base', x.cur === 'fx' ? num(x.rate) : 0, String(x.note || '').trim(), x.cashAcc || '', x.acc, x.type]);
+  leaveGuard = {
+    dirty: () => {
+      if (!document.body.contains(view) || !$('[name=amount]', view)) return false;
+      if (!orig) return num(v.amount) > 0;
+      return sigV({ ...v, acc: accId, type }) !== sigV(orig);
+    },
+    ask: target => {
+      modal('⚠️ السند لسا ما انحفظ', `<p style="margin:0;font-size:16px">${orig ? 'في تغييرات على هالسند ما انحفظت.' : 'كتبت سند وما حفظته.'}</p>`, {
+        extra: `<button type="button" class="btn pri" id="lvSave">💾 ${orig ? 'حفظ التعديلات' : 'حفظ'}</button>
+          <button type="button" class="btn red" id="lvDel">${orig ? '↩️ تراجع عن التعديلات' : '🗑 ما بدي ياه'}</button>`,
+      });
+      const d = $('#dlg');
+      $('[data-close]:not(.x)', d).textContent = 'رجوع للسند';
+      $('#lvSave', d).onclick = () => { d.close(); doSave(false, target); };
+      $('#lvDel', d).onclick = () => { d.close(); leaveGuard = null; go(target); };
+    },
+  };
 };
 
 /* ------------------------- السندات ------------------------- */
