@@ -141,7 +141,7 @@ function waVoucherText(v) {
   s += `(بالقديم: ${oldAmt(base)})\n${moneyWords(v.amount, v)}\n`;
   if (v.note) s += `البيان: ${v.note}\n`;
   // رصيد الزبون: بس من موبايل المدير (المندوب ما بيشوف الأرصدة) — قديش باقي بعد هالدفعة
-  if (a && !isSeller()) {
+  if (a && (!isSeller() || isCollector())) {
     const VB = window.Receipt && Receipt.vBalances ? Receipt.vBalances(v) : null;
     s += VB ? `————————\nالحساب قبل الدفعة: ${fmt(Math.abs(VB.before))} ${cur()}\n*${Math.abs(VB.after) < 0.001 ? 'الحساب مسدّد' : (VB.after > 0) === (a.type === 'asset') ? 'الباقي عليكم' : 'الباقي لكم'}: ${fmt(Math.abs(VB.after))} ${cur()}*\n(بالقديم: ${oldAmt(Math.abs(VB.after))})\n`
       : `————————\nرصيد حسابكم الحالي:\n${balWords(a, partyBal(a))}\n`;

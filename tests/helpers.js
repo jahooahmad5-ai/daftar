@@ -26,12 +26,18 @@ const REP = { session: { access_token: 'p', refresh_token: 'r', expires_at: Date
 
 // سحابة وهمية: بتسجّل يلي انرفع، وبتجاوب على الدوال يلي بيطلبها البرنامج
 function fakeCloud(opts = {}) {
-  const cloud = { pushed: [], backups: [], counter: 0, rejects: opts.rejects || [], rejSent: [], rejDeleted: [], companies: opts.companies || [{ id: 'c1', name: 'شركة الاختبار', owner: 'u-owner' }], requests: opts.requests || [] };
+  const cloud = { pushed: [], backups: [], counter: 0, rejects: opts.rejects || [], rejSent: [], rejDeleted: [], companies: opts.companies || [{ id: 'c1', name: 'شركة الاختبار', owner: 'u-owner' }], requests: opts.requests || [], collector: opts.collector || null, collApproved: [], collWrites: [], records: opts.records || null };
   cloud.handler = route => {
     const q = route.request(), u = q.url(), m = q.method();
     const json = (b, s = 200) => route.fulfill({ status: s, contentType: 'application/json', body: typeof b === 'string' ? b : JSON.stringify(b) });
     if (u.includes('/rpc/take_no')) { const b = JSON.parse(q.postData() || '{}'); cloud.counter = Math.max(cloud.counter, Number(b.p_min) || 0) + 1; return json(String(cloud.counter)); }
     if (u.includes('/rpc/approve_pos') || u.includes('/rpc/revoke_pos')) return json('"ok"');
+    if (u.includes('/rpc/approve_collector')) { cloud.collApproved.push(JSON.parse(q.postData() || '{}')); return json('"ok"'); }
+    // محصّل الديون: opts.collector = { name, accounts } (يلي بيرجع لموبايل المحصّل)
+    if (u.includes('/rest/v1/collectors')) {
+      if (m === 'GET') return json(cloud.collector ? [cloud.collector] : []);
+      cloud.collWrites.push({ m, body: q.postData() }); return json('', m === 'DELETE' ? 204 : 201);
+    }
     if (u.includes('/auth/v1/signup')) return json({ access_token: 'new', refresh_token: 'r', expires_in: 3600, user: { id: 'u-new', email: 'pos-new@pos.daftar.app' } });
     if (u.includes('/auth/v1/token')) return json({ access_token: 'tok', refresh_token: 'r', expires_in: 3600, user: { id: opts.loginUid || 'u-owner', email: 'boss@test' } });
     if (u.includes('/rest/v1/pos_requests')) return m === 'GET' ? json(cloud.requests) : json('', 201);
@@ -66,6 +72,8 @@ function fakeCloud(opts = {}) {
       rows.forEach(x => cloud.pushed.push(x)); return json('', 201);
     }
     if (u.includes('/rest/v1/records') && m === 'GET' && /updated_by=eq\./.test(u)) return json(opts.repSeen ? [{ updated_at: opts.repSeen }] : []);
+    // opts.records: السجلات يلي بيرجّعها السيرفر بالتنزيل (بس بالتنزيل الكامل — بلا updated_at=gt)
+    if (cloud.records && u.includes('/rest/v1/records') && m === 'GET' && !/updated_at=gt/.test(u)) return json(cloud.records.map((r, i) => ({ deleted: false, updated_at: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(), ...r })));
     return json([]);
   };
   return cloud;
