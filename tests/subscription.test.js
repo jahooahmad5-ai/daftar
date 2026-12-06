@@ -81,6 +81,8 @@ module.exports = [
     name: 'محل جديد من شاشة القفل: حساب جديد ← اسم المحل ← «ابدأ التجربة» ← بيفتح البرنامج كامل (السيرفر بيعطيه شهر)',
     fn: async base => {
       const p = await page(base, { cloud: null, hash: '#/', cloudOpts: { companies: [] } });
+      // الموبايل كان عليه محل تاني (طلع منه بس بياناته لسا عالموبايل)
+      await p.evaluate(() => { db.items.push({ id: 'oldShop', name: 'مادة محل تاني' }); db.accounts.push({ id: 'oldCust', code: '112099', name: 'زبون محل تاني', type: 'asset', parent: 'customers', group: false }); save(); });
       assert.match(await p.text(), /البرنامج مقفول/);
       await p.fill('[name=email]', 'new@shop.test'); await p.fill('[name=password]', '123456');
       await p.click('#cUp'); await p.waitForSelector('#cNewBox:not([hidden])');
@@ -91,6 +93,8 @@ module.exports = [
       assert.doesNotMatch(await p.text(), /البرنامج مقفول/);
       assert.strictEqual(await p.evaluate(() => [Cloud.info().owner, db.settings.company]).then(x => x.join('|')), 'true|محل الأمل');
       assert.ok(p.cloud.pushed.some(x => x.kind === 'settings'), 'إعدادات المحل ارتفعت');
+      assert.ok(!p.cloud.pushed.some(x => x.id === 'oldShop' || x.id === 'oldCust'), 'ولا شي من المحل التاني بيرتفع');
+      assert.strictEqual(await p.evaluate(() => db.items.length + db.accounts.filter(a => a.id === 'oldCust').length), 0, 'المحل الجديد فاضي');
       assert.deepStrictEqual(p.errors, []);
     },
   },
