@@ -49,19 +49,19 @@ V.pos = V.sellersetup = (id, q, view) => {
   applySellerUI();
   view.innerHTML = head(`🧑‍💼 تجهيز نقطة البيع${name ? ' — ' + esc(name) : ''}`) + `
   <div class="card">
-    ${ownerIn ? `<p class="bad"><b>⚠️ هالموبايل مسجّل دخول بحساب المدير (${esc(info.email || '')}).</b><br>لحتى يصير نقطة بيع: اكبس «تسجيل الخروج» تحت، وبعدين سجّل دخول بإيميل المندوب.</p>${posDevice() ? `<p><button class="btn" id="posUnlock">↩️ هاد موبايل المدير — رجّع دفتر كامل</button></p>` : ''}` :
+    ${ownerIn ? `<p class="bad"><b>⚠️ هالموبايل مسجّل دخول بحساب المدير (${esc(info.email || '')}).</b><br>لحتى يصير نقطة بيع: اكبس «تسجيل الخروج» تحت، وبعدين سجّل دخول بإيميل المندوب.</p>${posDevice() ? `<p><button class="btn" id="posUnlock">↩️ هاد موبايل المدير — رجّع البرنامج كامل</button></p>` : ''}` :
     `<p><b>📷 الأسهل:</b> من موبايل المدير ← الإعدادات ← «باركود نقطة البيع» ← صوّر الباركود بهالموبايل، والمدير بيفعّله.</p>
     <p class="muted">أو: سجّل دخول بإيميل المندوب وكلمة سره ← <b>دخول</b> (أو «إنشاء حساب جديد» إذا أول مرة). بعدين اكبس <b>📂 فتح</b> على اسم الشركة.<br>⚠️ <b>لا تكبس «إنشاء ورفع بياناتي»</b>.<br>إذا ما طلعت الشركة: من موبايل المدير ← الإعدادات ← 👤 إضافة مستخدم ← إيميل المندوب، وارجع لهون.</p>`}
     <div id="cloudCard"></div></div>`;
   if (window.Cloud) Cloud.card($('#cloudCard', view)); else $('#cloudCard', view).remove();
   const ul = $('#posUnlock', view);
-  if (ul) ul.onclick = () => { localStorage.removeItem(POS_DEV_KEY); applySellerUI(); toast('✓ رجع دفتر كامل على هالموبايل'); go('#/'); };
+  if (ul) ul.onclick = () => { localStorage.removeItem(POS_DEV_KEY); applySellerUI(); toast('✓ رجع البرنامج كامل على هالموبايل'); go('#/'); };
 };
 
 /* ------------------------- شاشة القفل (أي موبايل مش مسجّل بحساب المدير) ------------------------- */
 V.lock = (id, q, view) => {
   applySellerUI();
-  view.innerHTML = `<div class="card" style="max-width:460px;margin:30px auto;text-align:center"><p style="font-size:46px;margin:4px 0">🔒</p><h2 style="margin:0 0 6px">دفتر</h2><p class="muted">البرنامج مقفول. سجّل دخول بإيميل المدير وكلمة سره ← بعدين اكبس <b>📂 فتح</b> على اسم الشركة.</p></div><div class="card" id="cloudCard" style="max-width:460px;margin:0 auto"></div>`;
+  view.innerHTML = `<div class="card" style="max-width:460px;margin:30px auto;text-align:center"><p style="font-size:46px;margin:4px 0">🔒</p><h2 style="margin:0 0 6px">${APP_NAME}</h2><p class="muted">البرنامج مقفول. سجّل دخول بإيميل المدير وكلمة سره ← بعدين اكبس <b>📂 فتح</b> على اسم الشركة.</p></div><div class="card" id="cloudCard" style="max-width:460px;margin:0 auto"></div>`;
   Cloud.card($('#cloudCard', view), { gate: true });
 };
 

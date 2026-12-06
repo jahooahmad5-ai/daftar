@@ -53,7 +53,7 @@ V.parties = (id, q, view) => {
       <a class="mini" href="#/vouchers?new=${k === 'c' ? 'receipt' : 'payment'}&acc=${a.id}">${k === 'c' ? 'قبض' : 'دفع'}</a>
       <button class="mini" data-act="edit" data-id="${a.id}">تعديل</button><button class="mini red" data-act="del" data-id="${a.id}">حذف</button></td></tr>`;
   }).join('');
-  view.innerHTML = head('العملاء والموردون', `${k === 'c' ? '<a class="btn" href="#/report/custprofit">📈 أرباح الزباين</a>' : ''}<button class="btn" data-act="import">📥 استيراد Excel</button><button class="btn pri" data-act="add">+ ${k === 'c' ? 'عميل' : 'مورد'} جديد</button>`) + `
+  view.innerHTML = head('العملاء والموردون', `${k === 'c' ? '' : ''}<button class="btn" data-act="import">📥 استيراد Excel</button><button class="btn pri" data-act="add">+ ${k === 'c' ? 'عميل' : 'مورد'} جديد</button>`) + `
     <div class="tabs"><a href="#/parties?t=c" class="${k === 'c' ? 'on' : ''}">العملاء (${customers().length})</a><a href="#/parties?t=s" class="${k === 's' ? 'on' : ''}">الموردون (${suppliers().length})</a></div>
     <div class="card"><input class="search" id="q" placeholder="🔎 بحث بالاسم أو الهاتف" style="margin-bottom:10px">
     ${table(['الرمز', 'الاسم', 'الهاتف', k === 'c' ? 'الرصيد (لنا عليه)' : 'الرصيد (له علينا)', ''], rows,
@@ -254,7 +254,7 @@ V.debts = (id, q, view) => {
   }).join('');
   const due = cnt(promiseDue);
   const kOld = v => (oldOn() && v ? `<small class="muted cp-sub">بالقديم ${oldAmt(v)}</small>` : '');
-  view.innerHTML = head('💳 الديون', `<button class="btn pri" data-act="add">➕ إضافة دين</button><a class="btn" href="#/report/custprofit">📈 أرباح الزباين</a><a class="btn" href="#/parties?t=c">👥 كل العملاء</a>`) + `
+  view.innerHTML = head('💳 الديون', `<button class="btn pri" data-act="add">➕ إضافة دين</button><a class="btn" href="#/parties?t=c">👥 كل العملاء</a>`) + `
     <div class="kpis k2">
       ${kpi('إجمالي الديون لنا', `${fmt(total)} <small>${C}</small>${kOld(total)}`, 'p')}
       ${kpi('عدد المديونين', all.length, 'g')}

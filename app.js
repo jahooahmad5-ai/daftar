@@ -5,8 +5,8 @@
    - القيود تتولّد تلقائياً من الفواتير والسندات (قيد مزدوج)
    - المخزون بطريقة الجرد المستمر وكلفة المتوسط المرجّح
    ===================================================================== */
-const APP_NAME = 'دفتر';
-const APP_VERSION = '7.47';
+const APP_NAME = 'النور للمحاسبة';
+const APP_VERSION = '7.48';
 
 /* ------------------------- أدوات عامة ------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -141,7 +141,7 @@ let _eng = null;
 let lastSaveAt = 0;
 function save() {
   // تبويب تاني صار هو الشغّال: هون ما منكتب شي (حتى ما نمسح شغل التبويب التاني)
-  if (window.__tabInactive) { toast('📑 دفتر مفتوح بمكان تاني — هالشاشة موقفة', 1); return; }
+  if (window.__tabInactive) { toast('📑 البرنامج مفتوح بمكان تاني — هالشاشة موقفة', 1); return; }
   lastSaveAt = Date.now();
   _eng = null; _acc = null;
   try { const j = JSON.stringify(db); if (window.Store) Store.write(j); else localStorage.setItem(KEY, j); }

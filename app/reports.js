@@ -72,9 +72,7 @@ const REPORTS = {
   stock: { t: 'جرد المستودع', d: 'الكميات الحالية وقيمتها بالكلفة وبسعر المبيع' },
   itemcard: { t: 'بطاقة مادة', d: 'كل حركات مادة معيّنة دخولاً وخروجاً' },
   autobuy: { t: 'مواد سعر شرائها مو حقيقي', d: 'المواد اللي سعر شرائها انعبّى لحاله (المبيع − 20٪) أو ما إلها سعر شراء — صلّحها من هون حتى يطلع الربح صح' },
-  itemprofit: { t: 'أرباح المواد', d: 'المبيعات والكلفة والربح لكل مادة خلال فترة' },
   soldby: { t: 'قديش انباع (مواد ومجموعات)', d: 'قديش انباع من كل مجموعة ومن كل مادة (كم قطعة وبكم وقديش ربح) بأي فترة — للكل أو لمندوب لحاله' },
-  daysales: { t: 'مبيعات المواد باليوم', d: 'قديش انباع من كل مادة بيوم معيّن — للكل أو لمندوب لحاله' },
   custprofit: { t: 'أرباح الزباين', d: 'مين الأكثر ربحاً ومين الأكثر سحب بضاعة — ومين بيسحب كتير بربح قليل' },
   parties: { t: 'أرصدة العملاء والموردين', d: 'من له ومن عليه بتاريخ معيّن' },
 };
@@ -82,6 +80,11 @@ V.reports = (id, q, view) => {
   view.innerHTML = head('التقارير') + `<div class="rep-grid">${Object.entries(REPORTS).map(([k, r]) => `<a href="#/report/${k}"><b>${r.t}</b><span>${r.d}</span></a>`).join('')}</div>`;
 };
 V.report = (type, q, view) => {
+  // تقارير انشالت لأنها مكررة: «مبيعات المواد باليوم» و«أرباح المواد» صاروا بـ«قديش انباع»
+  if (type === 'daysales' || type === 'itemprofit') {
+    const qs = new URLSearchParams(); if (q.day) { qs.set('from', q.day); qs.set('to', q.day); } else { if (q.from) qs.set('from', q.from); if (q.to) qs.set('to', q.to); } if (q.rep) qs.set('rep', q.rep);
+    return go('#/report/soldby' + (qs.toString() ? '?' + qs : ''));
+  }
   const R = REPORTS[type]; if (!R) return go('#/reports');
   // التواريخ جاية من الرابط: بس شكل تاريخ صحيح (أي شي تاني منتجاهله — حماية من الروابط الملغومة)
   const okDate = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
@@ -200,22 +203,6 @@ V.report = (type, q, view) => {
     }
   }
 
-  if (type === 'itemprofit') {
-    filters = [F.from, F.to];
-    const agg = {};
-    engine().moves.filter(m => (m.kind === 'sale' || m.kind === 'saleReturn') && m.date >= from && m.date <= to).forEach(m => {
-      const a = agg[m.item] || (agg[m.item] = { qty: 0, val: 0, cost: 0, est: 0 }), s = m.kind === 'sale' ? 1 : -1;
-      a.qty += s * (m.out || m.in); a.val += s * m.val; a.cost += s * m.cost; if (m.est) a.est += s * m.est;
-    });
-    let T = { val: 0, cost: 0 };
-    const rows = Object.entries(agg).sort((a, b) => (b[1].val - b[1].cost) - (a[1].val - a[1].cost)).map(([id, a]) => {
-      const it = db.items.find(i => i.id === id) || {}, p = a.val - a.cost; T.val += a.val; T.cost += a.cost;
-      return `<tr><td>${esc(it.name)}${a.est > 0 ? `<br><small class="muted" title="انباعت قبل ما تنشرى — كلفتها من سعر الشراء بالبطاقة">⚠️ ${fmt(a.est)} منها كلفتها تقديرية</small>` : ''}</td><td class="n">${fmt(a.qty)}</td><td class="n">${fmt(a.val)}</td><td class="n">${fmt(a.cost)}</td><td class="n ${p < 0 ? 'neg' : 'pos'}">${fmt(p)}</td><td class="n">${a.val ? fmt(p / a.val * 100) + '%' : ''}</td></tr>`;
-    }).join('');
-    body = table(['المادة', 'الكمية المباعة', 'المبيعات', 'الكلفة', 'الربح', 'نسبة الربح'], rows,
-      `<tr><td colspan="2">الإجمالي</td><td class="n">${fmt(T.val)}</td><td class="n">${fmt(T.cost)}</td><td class="n">${fmt(T.val - T.cost)}</td><td></td></tr>`);
-  }
-
   if (type === 'autobuy') {
     filters = [F.from, F.to];
     const agg = {};
@@ -290,36 +277,6 @@ V.report = (type, q, view) => {
         <td class="n"><b>${fmt(x.qty)}</b>${x.ret ? `<small class="muted ds-ret">مرتجع ${fmt(x.ret)}</small>` : ''}</td><td class="n">${fmt(x.val)}</td><td class="n ${cls(x.profit)}">${fmt(x.profit)}</td></tr>`).join(''),
         `<tr><td>المجموع (${L.length} مادة)</td><td class="n">${fmt(r2(T.qty))}</td><td class="n">${fmt(r2(T.val))}</td><td class="n">${fmt(r2(T.profit))}</td></tr>`, 'sb-tbl')) +
       (itf ? `<h3>🧾 الفواتير</h3>` + table(['التاريخ', 'الفاتورة', 'الزبون', 'الكمية', 'السعر', 'المبلغ'], lines.map(({ m, inv, sg, qn }) => `<tr data-act="inv" data-id="${esc(inv.id)}"><td class="n">${esc(inv.date)}</td><td>${sg < 0 ? '↩️ مرتجع ' : ''}${esc(inv.no)}${inv.rep ? `<br><small class="badge rep">مندوب: ${esc(inv.rep)}</small>` : ''}</td><td>${esc(accName(inv.party) || '—')}</td><td class="n"><b>${fmt(sg * qn)}</b></td><td class="n">${fmt(m.price)}</td><td class="n">${fmt(sg * m.val)}</td></tr>`).join(''), '', 'sb-tbl') : ''));
-  }
-
-  if (type === 'daysales') {
-    const day = okDate(q.day) ? q.day : today();
-    const reps = [...new Set(db.invoices.map(i => i.rep).filter(Boolean))].sort();
-    const rf = q.rep === '-' || reps.includes(q.rep) ? q.rep : '';
-    filters = [{ k: 'day', l: 'اليوم', t: 'date' }, ...(reps.length ? [{ k: 'rep', l: 'مين باع', t: 'select', opts: [['', 'الكل'], ['-', 'من موبايلي'], ...reps.map(r => [r, '🧑‍💼 ' + r])] }] : [])];
-    vals.day = day; vals.rep = rf;
-    const ivs = new Map(db.invoices.filter(i => i.date === day && (i.type === 'sale' || i.type === 'saleReturn') && (!rf || (rf === '-' ? !i.rep : i.rep === rf))).map(i => [i.id, i]));
-    const agg = {};
-    for (const m of engine().moves) {
-      if (!ivs.has(m.ref) || (m.kind !== 'sale' && m.kind !== 'saleReturn')) continue;
-      const a = agg[m.item] || (agg[m.item] = { sold: 0, ret: 0, val: 0, cost: 0 }), sg = m.kind === 'sale' ? 1 : -1;
-      if (sg > 0) a.sold += m.out; else a.ret += m.in;
-      a.val += sg * m.val; a.cost += sg * m.cost;
-    }
-    const list = Object.entries(agg).map(([id, a]) => ({ it: db.items.find(i => i.id === id) || { name: '؟' }, ...a, qty: r2(a.sold - a.ret), val: r2(a.val), profit: r2(a.val - a.cost) }))
-      .sort((x, y) => y.qty - x.qty || y.val - x.val);
-    const T = list.reduce((t, x) => ({ qty: t.qty + x.qty, val: t.val + x.val, profit: t.profit + x.profit }), { qty: 0, val: 0, profit: 0 });
-    const nInv = [...ivs.values()].filter(i => i.type === 'sale').length;
-    const shift = n => { const d = new Date(day); d.setDate(d.getDate() + n); return isoLocal(d); };
-    const link = d => `#/report/daysales?day=${d}${rf ? '&rep=' + encodeURIComponent(rf) : ''}`;
-    const dayName = new Date(day + 'T12:00').toLocaleDateString('ar', { weekday: 'long' });
-    const C = esc(cur());
-    body = `<div class="day-nav"><a class="btn" href="${link(shift(-1))}">→ اليوم السابق</a><b>${esc(dayName)} ${esc(day)}${day === today() ? ' (اليوم)' : ''}</b>${day < today() ? `<a class="btn" href="${link(shift(1))}">اليوم التالي ←</a>` : '<span></span>'}</div>` +
-      (!list.length ? '<p class="muted" style="text-align:center;padding:20px">ما انباع شي بهاليوم.</p>' : `
-      <div class="kpis k2">${kpi('المبيعات (' + C + ')', fmt(r2(T.val)), 'p')}${kpi('عدد القطع', fmt(r2(T.qty)), 'g')}${kpi('الربح (' + C + ')', `<span class="${T.profit < 0 ? 'neg' : 'pos'}">${fmt(r2(T.profit))}</span>`, 'a')}${kpi('عدد الفواتير', nInv)}</div>
-      ${table(['المادة', 'الكمية', 'المبلغ', 'الربح'], list.map(x => `<tr><td><b>${esc(x.it.name)}</b>${x.it.unit ? ` <small class="muted">${esc(x.it.unit)}</small>` : ''}</td>
-        <td class="n"><b>${fmt(x.qty)}</b>${x.ret ? `<small class="muted ds-ret">مرتجع ${fmt(x.ret)}</small>` : ''}</td><td class="n">${fmt(x.val)}</td><td class="n ${x.profit < 0 ? 'neg' : 'pos'}">${fmt(x.profit)}</td></tr>`).join(''),
-        `<tr><td>المجموع (${list.length} مادة)</td><td class="n">${fmt(r2(T.qty))}</td><td class="n">${fmt(r2(T.val))}</td><td class="n">${fmt(r2(T.profit))}</td></tr>`, 'ds-tbl')}`);
   }
 
   if (type === 'dayprofit') {
