@@ -1,5 +1,5 @@
 'use strict';
-// تقرير مبيعات المواد باليوم: الكمية (ناقص المرتجع)، المبلغ والربح، فلتر المندوب، والتنقّل بين الأيام
+// «مبيعات المواد باليوم» و«أرباح المواد» انشالوا (مكررين) — روابطهن القديمة بتروح على «قديش انباع»
 const assert = require('assert');
 const { page, OWNER } = require('./helpers');
 
@@ -18,38 +18,23 @@ const setup = p => p.evaluate(() => {
 
 module.exports = [
   {
-    name: 'مبيعات المواد باليوم: الكمية ناقص المرتجع، المبلغ والربح، وبس هاليوم',
+    name: 'الروابط القديمة (مبيعات المواد باليوم / أرباح المواد) بتفتح «قديش انباع» بنفس اليوم والمندوب',
     fn: async base => {
       const p = await page(base, { cloud: OWNER });
       await setup(p);
+      const y = await p.evaluate(() => daysAgo(1));
+      await p.go('#/report/daysales?day=' + y + '&rep=' + encodeURIComponent('محمد'));
+      assert.strictEqual(decodeURIComponent(await p.evaluate(() => location.hash)), '#/report/soldby?from=' + y + '&to=' + y + '&rep=محمد');
+      await p.go('#/report/itemprofit?from=' + y);
+      assert.strictEqual(await p.evaluate(() => location.hash), '#/report/soldby?from=' + y);
       await p.go('#/report/daysales');
-      const t = await p.text('#rep');
-      assert.match(t, /سكر كغ 12 مرتجع 3 12,000 1,200/, 'سكر: 15 انباع − 3 مرتجع = 12');
-      assert.match(t, /رز 2 4,000 1,000/);
-      assert.match(t, /المجموع \(2 مادة\) 14 16,000 2,200/);
-      assert.match(t, /عدد الفواتير 2/);
-      // المندوب لحاله
-      await p.go('#/report/daysales?rep=' + encodeURIComponent('محمد'));
-      const t2 = await p.text('#rep');
-      assert.match(t2, /سكر كغ 5 5,000/); assert.doesNotMatch(t2, /رز/);
-      // من موبايلي (بلا المندوب)
-      await p.go('#/report/daysales?rep=-');
-      assert.match(await p.text('#rep'), /سكر كغ 7 مرتجع 3/);
-      // اليوم السابق
-      await p.go('#/report/daysales'); await p.click('.day-nav a.btn'); await p.waitForTimeout(300);
-      const t3 = await p.text('#rep');
-      assert.match(t3, /رز 7 14,000/); assert.doesNotMatch(t3, /سكر/);
-      assert.deepStrictEqual(p.errors, []);
-    },
-  },
-  {
-    name: 'يوم ما انباع فيه شي، والرابط من الرئيسية',
-    fn: async base => {
-      const p = await page(base, { cloud: OWNER });
-      await p.go('#/report/daysales?day=2020-01-01');
-      assert.match(await p.text('#rep'), /ما انباع شي/);
+      assert.match(await p.text(), /عدد القطع 14/); // اليوم: سكر 10+5−3 ورز 2
+      // الرئيسية: ما عاد في «مبيعات اليوم بالمواد» ولا «قيد يومية» ولا «سند قبض» (موجودين بمطرح تاني)
       await p.go('#/');
-      assert.strictEqual(await p.locator('.quick a[href="#/report/daysales"]').count(), 1);
+      const t = await p.text();
+      assert.doesNotMatch(t, /مبيعات اليوم بالمواد|قيد يومية/);
+      assert.strictEqual(await p.$$eval('.quick a[href="#/vouchers?new=receipt"]', a => a.length), 0);
+      assert.deepStrictEqual(p.errors, []);
     },
   },
 ];

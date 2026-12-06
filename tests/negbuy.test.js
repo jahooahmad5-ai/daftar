@@ -41,7 +41,7 @@ module.exports = [
     },
   },
   {
-    name: 'مادة انباعت قبل ما تنشرى وبعدين انشرت: كلفة المبيع من سعر الشراء بالبطاقة مش صفر، وبتقرير أرباح المواد «كلفتها تقديرية»',
+    name: 'مادة انباعت قبل ما تنشرى وبعدين انشرت: كلفة المبيع من سعر الشراء بالبطاقة مش صفر، وبالأرباح اليومية «انحسبت بسعر الشراء»',
     fn: async base => {
       const p = await page(base, { cloud: OWNER });
       await p.evaluate(() => {
@@ -52,8 +52,8 @@ module.exports = [
       });
       const c = await p.evaluate(() => engine().moves.filter(m => m.kind === 'sale').map(m => [r2(m.cost), !!m.est]));
       assert.deepStrictEqual(c, [[5600, true], [2750, false]]);
-      await p.go('#/report/itemprofit?from=' + await p.evaluate(() => daysAgo(10)));
-      assert.match(await p.text(), /10 منها كلفتها تقديرية/);
+      await p.go('#/report/dayprofit?day=' + await p.evaluate(() => daysAgo(5)));
+      assert.match(await p.text(), /كرتون: 10 × 560/);
       assert.deepStrictEqual(p.errors, []);
     },
   },

@@ -90,12 +90,6 @@ function ensureAllRepBoxes() {
   if (isSeller() || !acc('cashGroup')) return;
   [...new Set([...db.invoices, ...db.vouchers].map(x => x.rep).filter(Boolean))].forEach(n => ensureRepBox(n));
 }
-function repBoxDialog() {
-  modal('💰 صندوق لمندوب', '<p class="muted">اكتب اسم المندوب <b>متل ما بيطلع على فواتيره</b> بالضبط.</p>' + fields([{ k: 'name', l: 'اسم المندوب', req: 1, full: 1 }]), {
-    saveText: 'اعمل الصندوق',
-    onSave: d => { const n = String(d.name || '').trim(); if (!n) return false; if (!ensureRepBox(n)) { toast('في صندوق لهالمندوب من قبل', 1); return false; } toast('✓ انعمل صندوق ' + n); route(); },
-  });
-}
 const NO_BOX = '💰 صندوقك لسا ما وصل — اكبس 🔄 مزامنة. إذا ضل، خلّي المدير يفتح الإعدادات عنده';
 const SELLER_ROUTES = ['home', 'invoices', 'invoice', 'vouchers', 'car'];
 const COLLECTOR_ROUTES = ['home', 'vouchers'];

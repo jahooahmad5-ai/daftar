@@ -1,5 +1,5 @@
 'use strict';
-// دفتر — الإعدادات، البيانات التجريبية، التبويب الواحد، والإقلاع (لازم يضل آخر ملف)
+// دفتر — الإعدادات، التبويب الواحد، والإقلاع (لازم يضل آخر ملف)
 // (جزء من app.js — الملفات بتنحمّل بالترتيب بـ index.html وكلها بتشوف متغيرات بعض)
 
 /* ------------------------- الإعدادات ------------------------- */
@@ -35,7 +35,7 @@ V.settings = (id, q, view) => {
   <div class="card"><h3>🧑‍💼 نقطة البيع (موبايلات المندوبين)</h3>
     <p class="muted">📷 <b>الباركود</b>: المندوب بيصوّره بموبايله ← بيوصلك طلب ← بتكبس «تفعيل» ← بتفتح عنده نقطة البيع بس. بلا إيميل ولا كلمة سر.</p>
     <div id="posDevs"></div>
-    <div class="acts"><button class="btn pri" data-act="posqr">📷 باركود نقطة البيع لموبايل المندوب</button><button class="btn" data-act="repbox">💰 صندوق لمندوب</button></div>
+    <div class="acts"><button class="btn pri" data-act="posqr">📷 باركود نقطة البيع لموبايل المندوب</button></div>
   </div>
   <div class="card"><h3>النسخ الاحتياطي</h3>
     <p class="muted">${window.Cloud && Cloud.info().owner ? 'البيانات محفوظة على هالجهاز وعلى السحابة، وكل يوم بتنعمل نسخة على السحابة لحالها. فيك كمان تنزّل نسخة ملف وتحطها بمكان آمن.' : 'البيانات محفوظة على هذا الجهاز فقط داخل المتصفح. خذ نسخة احتياطية بانتظام واحفظها في مكان آمن، ويمكنك نقلها لجهاز آخر.'}</p>
@@ -45,7 +45,7 @@ V.settings = (id, q, view) => {
     <div id="autoBk"></div>
   </div>
   <div class="card"><h3>أخرى</h3>
-    <div class="acts"><button class="btn" data-act="demo">🧪 تحميل بيانات تجريبية</button><button class="btn red" data-act="reset">🗑 مسح كل البيانات</button></div>
+    <div class="acts"><button class="btn red" data-act="reset">🗑 مسح كل البيانات</button></div>
     <div id="storeUse" class="store-use"></div>
     <p class="muted" style="margin-top:10px">الإصدار: <b>${APP_VERSION}</b> — عدد الفواتير: ${db.invoices.length} — المواد: ${db.items.length} — السندات: ${db.vouchers.length} — القيود اليدوية: ${db.entries.length}</p>
   </div>`;
@@ -86,18 +86,10 @@ V.settings = (id, q, view) => {
   onAct(view, {
     noLogo: () => { db.settings.logo = ''; save(); route(); },
     posqr: () => posQR(),
-    repbox: () => repBoxDialog(),
     export: () => {
       const blob = new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `daftar-backup-${today()}.json`;
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    },
-    // البيانات التجريبية بتستبدل كل شي — وإذا الموبايل مربوط بالسحابة كانت رح تمسح بيانات الشركة من السحابة ومن موبايل المندوب
-    demo: async () => {
-      if (window.Cloud && Cloud.info().company) return toast('🔒 ممنوع والموبايل مربوط بالسحابة — رح تنمسح بيانات شركتك من كل الأجهزة. جرّب البيانات التجريبية على موبايل مش مربوط', 1);
-      if ((db.invoices.length || db.items.length) && !confirm('سيتم استبدال البيانات الحالية ببيانات تجريبية. متابعة؟\n(بتنحفظ نسخة «قبل آخر رجوع» وفيك ترجعلها من النسخ الأوتوماتيكية)')) return;
-      await snapshotPre();
-      loadDemo(); toast('تم تحميل البيانات التجريبية'); go('#/');
     },
     reset: async () => {
       const cloud = !!(window.Cloud && Cloud.info().company);
@@ -108,44 +100,6 @@ V.settings = (id, q, view) => {
     },
   });
 };
-
-/* ------------------------- بيانات تجريبية ------------------------- */
-function loadDemo() {
-  db = seed();
-  const s = db.settings; s.company = 'محل النور للمواد الغذائية'; s.address = 'دمشق — الميدان'; s.phone = '011-0000000'; s.startDate = daysAgo(40); s.rate = 120;
-  const addP = (parent, name, phone) => { const p = acc(parent); const a = { id: uid(), code: nextCode(p), name, type: p.type, parent, group: false, phone }; db.accounts.push(a); return a.id; };
-  const c1 = addP('customers', 'أحمد الخطيب', '0933000001'), c2 = addP('customers', 'مطعم الياسمين', '0944000002'), c3 = addP('customers', 'سامر الحلبي', '0955000003');
-  const s1 = addP('suppliers', 'شركة الأمل للتوزيع', '0112000001'), s2 = addP('suppliers', 'مؤسسة الشام التجارية', '0113000002');
-  const it = (code, name, unit, buy, sell, oq, min) => { const o = { id: uid(), code, name, unit, buyPrice: buy, sellPrice: sell, consumerPrice: Math.round(sell * 1.15 / 5) * 5, openQty: oq, openCost: buy, minQty: min }; db.items.push(o); return o.id; };
-  const G = (code, name, parent = null) => { const g = { id: uid(), code, name, parent }; db.groups.push(g); return g.id; };
-  const gFood = G('001', 'مواد تموينية'), gSugar = G('00101', 'سكر ورز وحبوب', gFood), gOil = G('00102', 'زيوت', gFood);
-  const gDrinks = G('002', 'مشروبات'), gTea = G('00201', 'شاي', gDrinks), gPasta = G('00103', 'معكرونة', gFood);
-  const sugar = it('001', 'سكر', 'كيلو', 90, 110, 100, 20), rice = it('002', 'رز مصري', 'كيلو', 140, 170, 80, 20), oil = it('003', 'زيت دوار الشمس', 'ليتر', 210, 250, 40, 10),
-    tea = it('004', 'شاي', 'علبة', 320, 380, 25, 5), pasta = it('005', 'معكرونة', 'كيس', 60, 75, 120, 30), lentil = it('006', 'عدس', 'كيلو', 120, 145, 6, 10);
-  let t = 0;
-  const inv = (type, days, pay, party, lines, discount = 0, fx = 0) => db.invoices.push({ id: uid(), type, no: nextNo(type), date: daysAgo(days), pay, cashAcc: pay === 'cash' ? 'cash' : '', party, cur: fx ? 'fx' : 'base', rate: fx || '', lines: lines.map(([item, qty, price]) => ({ item, qty, price, cp: (db.items.find(x => x.id === item)?.consumerPrice || 0) / (fx || 1) })), discount, note: '', created: ++t });
-  const vch = (type, days, a, amount, note, fx = 0) => db.vouchers.push({ id: uid(), type, no: nextNo(type), date: daysAgo(days), acc: a, cashAcc: 'cash', amount, note, cur: fx ? 'fx' : 'base', rate: fx || '', created: ++t });
-  db.entries.push({ id: uid(), no: nextNo('entry'), date: daysAgo(40), desc: 'إيداع رأس المال النقدي', lines: [{ acc: 'cash', dr: 50000, cr: 0, note: '' }, { acc: 'capital', dr: 0, cr: 50000, note: '' }] });
-  [gSugar, gSugar, gOil, gTea, gPasta, gSugar].forEach((g, i) => (db.items[i].group = g));
-  db.items[0].barcodes = ['6281001234567', '6281001234574']; db.items[1].barcodes = ['6223000111222'];
-  inv('purchase', 35, 'credit', s1, [[sugar, 200, 88], [rice, 100, 138], [oil, 60, 205]], 500);
-  inv('purchase', 30, 'cash', s2, [[tea, 40, 315], [pasta, 100, 58]]);
-  inv('sale', 28, 'cash', c3, [[sugar, 20, 110], [rice, 10, 170], [tea, 3, 380]]);
-  inv('sale', 25, 'credit', c2, [[oil, 30, 245], [rice, 50, 165], [pasta, 60, 72]], 300);
-  inv('sale', 20, 'credit', c1, [[sugar, 50, 108], [tea, 10, 375]]);
-  vch('payment', 18, 'rent', 2500, 'إيجار المحل لهذا الشهر');
-  vch('receipt', 15, c2, 10000, 'دفعة على الحساب');
-  inv('saleReturn', 14, 'credit', c2, [[pasta, 5, 72]]);
-  vch('payment', 12, s1, 30000, 'دفعة للمورد');
-  inv('sale', 8, 'cash', '', [[sugar, 35, 110], [oil, 12, 250], [pasta, 40, 75], [lentil, 3, 145]]);
-  vch('payment', 6, 'utilities', 900, 'فاتورة كهرباء');
-  inv('purchase', 5, 'credit', s2, [[tea, 20, 2.6], [oil, 20, 1.7]], 0, 118);
-  vch('receipt', 2, c2, 50, 'دفعة بالدولار', 121);
-  vch('payment', 3, 'salaries', 2000, 'راتب العامل');
-  inv('sale', 1, 'credit', c1, [[rice, 25, 168], [tea, 6, 380]]);
-  vch('receipt', 0, c1, 5000, 'دفعة نقدية');
-  save();
-}
 
 /* ---- تبويب واحد شغّال ----
    إذا انفتح دفتر بتبويب أو شباك تاني (مثلاً التطبيق والمتصفح سوا)، القديم بيوقف وبيطلع عليه «استعمل هون».

@@ -58,14 +58,16 @@ module.exports = [
     },
   },
   {
-    name: '«بيانات تجريبية» ممنوعة والموبايل مربوط بالسحابة، و«مسح كل البيانات» بياخد نسخة قبل',
+    name: '«بيانات تجريبية» انشالت (كانت بتستبدل كل شي)، و«مسح كل البيانات» بدو كلمة «مسح» وبياخد نسخة قبل',
     fn: async base => {
       const p = await page(base, { cloud: OWNER, hash: '#/settings' });
       await p.evaluate(async () => { db.items.push({ id: 'real1', name: 'مادة حقيقية' }); save(); await Cloud.sync(true); });
       p.cloud.pushed.length = 0;
-      await p.click('[data-act=demo]'); await p.waitForTimeout(300); await p.evaluate(() => Cloud.sync(true));
+      assert.strictEqual(await p.$('[data-act=demo]'), null);
+      // بلا كلمة «مسح» ما بينمسح شي
+      await p.evaluate(() => { window.confirm = () => true; window.prompt = () => 'لا'; });
+      await p.click('[data-act=reset]'); await p.waitForTimeout(300);
       assert.strictEqual(await p.evaluate(() => db.items.some(i => i.id === 'real1')), true, 'البيانات الحقيقية لازم تضل');
-      assert.strictEqual(p.cloud.pushed.filter(x => x.deleted).length, 0, 'ما لازم ينمسح شي من السحابة');
       // مسح الكل (بعد التأكيد) ← في نسخة «قبل آخر رجوع»
       await p.evaluate(() => { window.prompt = () => 'مسح'; });
       await p.click('[data-act=reset]'); await p.waitForTimeout(500);
