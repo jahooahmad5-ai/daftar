@@ -142,6 +142,8 @@ let lastSaveAt = 0;
 function save() {
   // تبويب تاني صار هو الشغّال: هون ما منكتب شي (حتى ما نمسح شغل التبويب التاني)
   if (window.__tabInactive) { toast('📑 البرنامج مفتوح بمكان تاني — هالشاشة موقفة', 1); return; }
+  // الاشتراك خلص: البرنامج للقراءة بس — ما منحفظ شي (والسيرفر كمان بيرفض)
+  if (readOnly()) { if (typeof booted !== 'undefined' && booted) expiredStop(); return; }
   lastSaveAt = Date.now();
   _eng = null; _acc = null;
   try { const j = JSON.stringify(db); if (window.Store) Store.write(j); else localStorage.setItem(KEY, j); }

@@ -181,3 +181,35 @@ select pg_temp.expect('rep: receipt into main cash', pg_temp.repw('vouchers:k14'
 select pg_temp.expect('rep: receipt with zero amount', pg_temp.repw('vouchers:k15', '{"rep":"محمد","type":"receipt","amount":0,"acc":"c","cashAcc":"box_m"}'), 'denied');
 select pg_temp.expect('rep: receipt into another rep box', pg_temp.repw('vouchers:k16', '{"rep":"محمد","type":"receipt","amount":100,"acc":"c","cashAcc":"box_s"}'), 'denied');
 select pg_temp.expect('owner still writes anything', pg_temp.run('boss', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','invoices','k17','{"type":"purchase","pay":"cash","cashAcc":"cash","lines":[]}')$$), 'rows:1');
+
+-- الاشتراكات: تجربة شهر، وبعدها للقراءة بس (ما بينمسح شي)
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000c', 'stranger@test') on conflict do nothing;
+create or replace function pg_temp.c1(q text) returns text language sql as $f$ select replace(q, 'C1', '11111111-1111-1111-1111-111111111111') $f$;
+select pg_temp.expect('new company gets 30 days', (select (paid_until between now() + interval '29 days' and now() + interval '31 days')::text from companies where id = '11111111-1111-1111-1111-111111111111'), 'true');
+select pg_temp.expect('owner cannot extend himself', pg_temp.run('boss', pg_temp.c1($$update companies set paid_until = '2099-01-01' where id = 'C1'$$)), 'rows:1');
+select pg_temp.expect('date unchanged', (select (paid_until < '2099-01-01')::text from companies where id = '11111111-1111-1111-1111-111111111111'), 'true');
+select pg_temp.expect('owner can still rename', pg_temp.run('boss', pg_temp.c1($$update companies set name = 'محل' where id = 'C1'$$)), 'rows:1');
+select pg_temp.expect('second company: no second trial', pg_temp.run('boss', $$insert into companies(id,name,paid_until) values ('22222222-2222-2222-2222-222222222222','تانية','2099-01-01')$$), 'rows:1');
+select pg_temp.expect('second company already ended', (select (paid_until <= now())::text from companies where id = '22222222-2222-2222-2222-222222222222'), 'true');
+select pg_temp.expect('stranger new company gets trial', pg_temp.run('x', $$insert into companies(id,name) values ('33333333-3333-3333-3333-333333333333','غريب')$$), 'rows:1');
+select pg_temp.expect('stranger trial is 30 days', (select (paid_until > now() + interval '29 days')::text from companies where id = '33333333-3333-3333-3333-333333333333'), 'true');
+-- الشهر خلص
+update companies set paid_until = now() - interval '1 day' where id = '11111111-1111-1111-1111-111111111111';
+select pg_temp.expect('expired: owner reads', pg_temp.run('boss', $$select (count(*) > 0)::text from records$$), 'true');
+select pg_temp.expect('expired: owner cannot add', pg_temp.run('boss', pg_temp.c1($$insert into records(company_id,kind,id,data) values ('C1','items','exp1','{}')$$)), 'denied');
+select pg_temp.expect('expired: owner cannot edit', pg_temp.run('boss', $$update records set data='{"sellPrice":5}' where id='it1'$$), 'rows:0');
+select pg_temp.expect('expired: owner cannot delete', pg_temp.run('boss', $$delete from records where id='it1'$$), 'rows:0');
+select pg_temp.expect('expired: rep cannot sell', pg_temp.repw('invoices:exp2', '{"rep":"محمد","type":"sale","pay":"credit","lines":[{"qty":1,"price":100}]}'), 'denied');
+select pg_temp.expect('expired: rep reads', pg_temp.run('rep', $$select (count(*) > 0)::text from records where kind='items'$$), 'true');
+select pg_temp.expect('expired: data still there', (select data->>'sellPrice' from records where id='it1'), '1000');
+-- لوحة صاحب البرنامج
+select pg_temp.expect('non-admin cannot list', pg_temp.run('boss', $$select count(*)::text from admin_companies()$$), 'denied');
+select pg_temp.expect('non-admin cannot extend', pg_temp.run('boss', pg_temp.c1($$select admin_set_until('C1', '2099-01-01')$$)), 'denied');
+select pg_temp.expect('nobody reads admins', pg_temp.run('boss', $$select count(*)::text from app_admins$$), 'denied');
+insert into app_admins values ('00000000-0000-0000-0000-00000000000c');
+select pg_temp.expect('admin lists companies', pg_temp.run('x', $$select count(*)::text from admin_companies()$$), '3');
+select pg_temp.expect('admin sees owner email', pg_temp.run('x', pg_temp.c1($$select email from admin_companies() where id = 'C1'$$)), 'boss@test');
+select pg_temp.expect('admin extends a year', pg_temp.run('x', pg_temp.c1($$select admin_set_until('C1', now() + interval '1 year')$$)), 'ok');
+select pg_temp.expect('renewed: owner writes again', pg_temp.run('boss', pg_temp.c1($$insert into records(company_id,kind,id,data) values ('C1','items','exp3','{}')$$)), 'rows:1');
+select pg_temp.expect('admin sets unlimited', pg_temp.run('x', pg_temp.c1($$select admin_set_until('C1', null)$$)), 'ok');
+select pg_temp.expect('unlimited: rep sells', pg_temp.repw('invoices:exp4', '{"rep":"محمد","type":"sale","pay":"credit","lines":[{"qty":1,"price":100}]}'), 'rows:1');

@@ -32,6 +32,10 @@ function fakeCloud(opts = {}) {
     const json = (b, s = 200) => route.fulfill({ status: s, contentType: 'application/json', body: typeof b === 'string' ? b : JSON.stringify(b) });
     if (u.includes('/rpc/take_no')) { const b = JSON.parse(q.postData() || '{}'); cloud.counter = Math.max(cloud.counter, Number(b.p_min) || 0) + 1; return json(String(cloud.counter)); }
     if (u.includes('/rpc/approve_pos') || u.includes('/rpc/revoke_pos')) return json('"ok"');
+    // الاشتراكات: opts.admin = صاحب البرنامج، cloud.companies[].paid_until
+    if (u.includes('/rpc/is_app_admin')) return json(opts.admin ? 'true' : 'false');
+    if (u.includes('/rpc/admin_companies')) return json(cloud.companies.map(c => ({ email: 'boss@test', recs: 5, created_at: '2026-01-01T00:00:00Z', last_at: null, paid_until: null, ...c })));
+    if (u.includes('/rpc/admin_set_until')) { const b = JSON.parse(q.postData() || '{}'); const c = cloud.companies.find(x => x.id === b.p_company); if (c) c.paid_until = b.p_until; (cloud.adminSets = cloud.adminSets || []).push(b); return json('"ok"'); }
     if (u.includes('/rpc/approve_collector')) { cloud.collApproved.push(JSON.parse(q.postData() || '{}')); return json('"ok"'); }
     // محصّل الديون: opts.collector = { name, accounts } (يلي بيرجع لموبايل المحصّل)
     if (u.includes('/rest/v1/collectors')) {

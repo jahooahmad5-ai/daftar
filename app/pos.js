@@ -300,3 +300,41 @@ function bindInstall(view) {
     if (r && r.outcome === 'accepted') { const c = $('#installCard'); if (c) c.remove(); toast('✓ انضافت نقطة البيع عالشاشة الرئيسية'); } else route();
   };
 }
+
+/* ------------------------- لوحة صاحب البرنامج: اشتراكات كل المحلات ------------------------- */
+V.admin = async (id, q, view) => {
+  if (!window.Cloud || !Cloud.info().admin) return go('#/settings');
+  view.innerHTML = '<div class="ph"><h2>👑 الاشتراكات</h2></div><p class="muted">⏳ عم يحمّل…</p>';
+  let list;
+  try { list = await Cloud.adminList() || []; } catch (e) { view.innerHTML = `<div class="card"><p class="bad">ما زبط: ${esc(e.message)}</p></div>`; return; }
+  if (location.hash !== '#/admin') return;
+  const day = t => (t ? isoLocal(new Date(t)) : '—');
+  const status = c => {
+    if (!c.paid_until) return '<b class="pos">♾ بلا حد</b>';
+    const left = Math.ceil((Date.parse(c.paid_until) - Date.now()) / 864e5);
+    return left > 0 ? `<b class="${left <= 7 ? 'bad' : 'pos'}">✅ لـ ${day(c.paid_until)}</b> <small class="muted">(باقي ${left} يوم)</small>` : `<b class="neg">⛔ خلص ${day(c.paid_until)}</b>`;
+  };
+  const n = { all: list.length, on: list.filter(c => !c.paid_until || Date.parse(c.paid_until) > Date.now()).length };
+  view.innerHTML = `<div class="ph"><h2>👑 الاشتراكات</h2></div>
+  <p class="muted">${n.all} محل — ${n.on} شغّال، ${n.all - n.on} خلص. أي محل جديد بياخد <b>شهر تجربة</b> لحاله، وبعدها بيصير للقراءة بس (ما بينمسح شي).</p>
+  ${list.map(c => `<div class="card" data-id="${esc(c.id)}">
+    <h3 style="margin:0">${esc(c.name || '—')}</h3>
+    <p class="muted" style="margin:4px 0">${esc(c.email || '')} · انعمل ${day(c.created_at)} · ${fmt(c.recs || 0)} سجل · آخر شغل ${day(c.last_at)}</p>
+    <p style="margin:4px 0">${status(c)}</p>
+    <div class="adm-row"><button class="btn pri" data-add="1">+ شهر</button><button class="btn pri" data-add="12">+ سنة</button><button class="btn" data-set="inf">♾ بلا حد</button><button class="btn red" data-set="stop">⛔ وقّف</button></div>
+  </div>`).join('') || '<p class="muted">ما في محلات.</p>'}`;
+  view.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const card = b.closest('[data-id]'), c = list.find(x => x.id === card.dataset.id); if (!c) return;
+    let until;
+    if (b.dataset.add) {
+      // التمديد من آخر الاشتراك (أو من اليوم إذا خالص)
+      const d = new Date(Math.max(Date.now(), c.paid_until ? Date.parse(c.paid_until) : Date.now()));
+      d.setMonth(d.getMonth() + Number(b.dataset.add)); until = d.toISOString();
+    } else if (b.dataset.set === 'inf') { if (!confirm(`«${c.name}» بلا حد (ما بيخلص أبداً)؟`)) return; until = null; }
+    else { if (!confirm(`توقيف «${c.name}» هلق؟ بيصير للقراءة بس (ما بينمسح شي)`)) return; until = new Date().toISOString(); }
+    b.disabled = true;
+    try { await Cloud.adminSet(c.id, until); toast('✓ ' + c.name + ': ' + (until ? 'لـ ' + day(until) : 'بلا حد')); route(); }
+    catch (err) { b.disabled = false; toast('ما زبط: ' + err.message, 1); }
+  };
+};

@@ -418,3 +418,76 @@ end $$;
 
 -- تنظيف: الدالة القديمة انحلّ محلها rep_can_write
 drop function if exists public.coll_can_write(uuid, text, jsonb);
+
+-- ===================== الاشتراكات (تجربة شهر، وبعدها للقراءة بس) =====================
+-- كل شركة إلها تاريخ انتهاء (paid_until). فاضي = بلا حد. شركة جديدة بتاخد تجربة شهر لحالها.
+-- بعد الانتهاء السيرفر بيرفض أي حفظ (البيانات بتضل وبتنقرا — ما بينمسح شي أبداً).
+-- صاحب البرنامج (app_admins) بس بيقدر يمدّد؛ صاحب الشركة ما بيقدر يغيّر تاريخه.
+alter table public.companies add column if not exists paid_until timestamptz;
+
+create table if not exists public.app_admins (user_id uuid primary key references auth.users(id) on delete cascade);
+alter table public.app_admins enable row level security;
+revoke all on public.app_admins from anon, authenticated;
+
+create or replace function public.is_app_admin() returns boolean
+language sql security definer stable set search_path = public as $$
+  select exists (select 1 from public.app_admins where user_id = auth.uid());
+$$;
+
+create or replace function public.company_active(c uuid) returns boolean
+language sql security definer stable set search_path = public as $$
+  select coalesce((select paid_until is null or paid_until > now() from public.companies where id = c), false);
+$$;
+
+-- التاريخ بيحطه السيرفر: شركة جديدة ← شهر تجربة (وإذا صاحبها أخد تجربة قبل ← ما في تجربة تانية)
+-- auth.uid() فاضي = من لوحة Supabase نفسها (مسموح كل شي)
+create or replace function public.companies_paid_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or public.is_app_admin() then return new; end if;
+  if tg_op = 'INSERT' then
+    new.paid_until := case when exists (select 1 from public.companies where owner = new.owner)
+                           then now() else now() + interval '30 days' end;
+  elsif new.paid_until is distinct from old.paid_until then
+    new.paid_until := old.paid_until;
+  end if;
+  return new;
+end $$;
+drop trigger if exists companies_paid on public.companies;
+create trigger companies_paid before insert or update on public.companies
+  for each row execute function public.companies_paid_guard();
+
+-- الحفظ بالسجلات بس إذا الاشتراك شغّال (فوق كل القواعد التانية: المدير والمندوب والمحصّل)
+drop policy if exists records_active_ins on public.records;
+create policy records_active_ins on public.records as restrictive for insert to authenticated
+  with check (public.company_active(company_id));
+drop policy if exists records_active_upd on public.records;
+create policy records_active_upd on public.records as restrictive for update to authenticated
+  using (public.company_active(company_id)) with check (public.company_active(company_id));
+drop policy if exists records_active_del on public.records;
+create policy records_active_del on public.records as restrictive for delete to authenticated
+  using (public.company_active(company_id));
+
+-- لوحة صاحب البرنامج: كل الشركات، ومين صاحبها، وآخر شغل، ولإيمتى
+create or replace function public.admin_companies()
+returns table (id uuid, name text, email text, created_at timestamptz, paid_until timestamptz, recs bigint, last_at timestamptz)
+language plpgsql security definer stable set search_path = public as $$
+begin
+  if not public.is_app_admin() then raise exception 'denied'; end if;
+  return query
+    select c.id, c.name, u.email::text, c.created_at, c.paid_until,
+           (select count(*) from public.records r where r.company_id = c.id),
+           (select max(r.updated_at) from public.records r where r.company_id = c.id)
+    from public.companies c left join auth.users u on u.id = c.owner
+    order by c.created_at desc;
+end $$;
+
+create or replace function public.admin_set_until(p_company uuid, p_until timestamptz) returns text
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_app_admin() then raise exception 'denied'; end if;
+  update public.companies set paid_until = p_until where id = p_company;
+  return case when found then 'ok' else 'notfound' end;
+end $$;
+revoke execute on function public.admin_companies() from anon;
+revoke execute on function public.admin_set_until(uuid, timestamptz) from anon;

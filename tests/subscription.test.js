@@ -1,0 +1,80 @@
+'use strict';
+// الاشتراك: تجربة شهر، وبعدها البرنامج للقراءة بس (ولا شي بينحفظ ولا بيرتفع) — ولوحة صاحب البرنامج
+const assert = require('assert');
+const { page, OWNER } = require('./helpers');
+
+const inDays = n => new Date(Date.now() + n * 864e5).toISOString();
+const CO = paid_until => [{ id: 'c1', name: 'شركة الاختبار', owner: 'u-owner', paid_until }];
+
+module.exports = [
+  {
+    name: 'آخر أسبوع بالتجربة: شريط «باقي كم يوم» والحفظ شغّال عادي',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER, cloudOpts: { companies: CO(inDays(2.5)) } });
+      await p.evaluate(() => Cloud.sync(true)); await p.go('#/');
+      assert.match(await p.$eval('#subBar', e => e.innerText), /باقي 3 أيام/);
+      await p.evaluate(() => { db.items.push({ id: 'okIt', name: 'سكر' }); save(); });
+      await p.evaluate(() => Cloud.sync(true));
+      assert.ok(p.cloud.pushed.some(x => x.id === 'okIt'), 'لازم يرتفع');
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
+  {
+    name: 'الشهر خلص: للقراءة بس — الشاشات بتفتح، بس أي حفظ بيوقف وما بيرتفع شي (والبيانات القديمة بتضل)',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER, cloudOpts: { companies: CO(inDays(-1)) } });
+      await p.evaluate(() => { db.items.push({ id: 'old1', name: 'رز' }); save(); });
+      await p.evaluate(() => Cloud.sync(true)); await p.go('#/items');
+      assert.match(await p.$eval('#subBar', e => e.innerText), /انتهى الاشتراك/);
+      assert.match(await p.text(), /رز/, 'البيانات القديمة بتنقرا');
+      assert.ok(!p.cloud.pushed.some(x => x.id === 'old1'), 'يلي ما ارتفع قبل ما بيرتفع (السيرفر رح يرفض) — بيضل لحتى يتجدد');
+      // محاولة إضافة مادة
+      await p.evaluate(() => { db.items.push({ id: 'new1', name: 'جديد' }); save(); });
+      await p.waitForSelector('#subStop');
+      assert.match(await p.$eval('#subStop', e => e.innerText), /ما انحفظ/);
+      await Promise.all([p.waitForNavigation(), p.click('#subOk')]);
+      await p.waitForTimeout(500);
+      assert.strictEqual(await p.evaluate(() => db.items.some(i => i.id === 'new1')), false, 'التعديل ما انحفظ');
+      assert.strictEqual(await p.evaluate(() => db.items.some(i => i.id === 'old1')), true);
+      // انجدد: الحفظ رجع، ويلي كان معلّق بيرتفع
+      p.cloud.companies[0].paid_until = inDays(365);
+      await p.evaluate(() => Cloud.sync(true));
+      assert.ok(p.cloud.pushed.some(x => x.id === 'old1'), 'بعد التجديد بيرتفع');
+      assert.strictEqual(await p.$('#subBar'), null);
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
+  {
+    name: 'بلا تاريخ (محل صاحب البرنامج) ما في شريط ولا قفل، ولوحة «الاشتراكات» لصاحب البرنامج بس',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER, cloudOpts: { companies: CO(null) } });
+      await p.evaluate(() => Cloud.sync(true)); await p.go('#/settings');
+      assert.strictEqual(await p.$('#subBar'), null);
+      assert.doesNotMatch(await p.text(), /الاشتراكات/);
+      await p.go('#/admin');
+      assert.strictEqual(await p.evaluate(() => location.hash), '#/settings');
+    },
+  },
+  {
+    name: 'لوحة الاشتراكات: بتبيّن المحلات، و«+ سنة» بتمدّد من آخر الاشتراك، و«وقّف» بيخلّيه خالص',
+    fn: async base => {
+      const until = inDays(10);
+      const cos = [...CO(null), { id: 'c2', name: 'محل التجربة', owner: 'u2', paid_until: until }, { id: 'c3', name: 'محل خالص', owner: 'u3', paid_until: inDays(-5) }];
+      const p = await page(base, { cloud: OWNER, cloudOpts: { companies: cos, admin: true } });
+      await p.evaluate(() => Cloud.sync(true)); await p.go('#/settings');
+      await p.click('a[href="#/admin"]'); await p.waitForSelector('[data-id=c2]');
+      const t = await p.text();
+      assert.match(t, /3 محل — 2 شغّال، 1 خلص/);
+      assert.match(t, /محل التجربة[\s\S]*باقي 10 يوم/);
+      assert.match(t, /محل خالص[\s\S]*خلص/);
+      await p.click('[data-id=c2] [data-add="12"]'); await p.waitForTimeout(400);
+      const s = p.cloud.adminSets.pop();
+      assert.strictEqual(s.p_company, 'c2');
+      const want = new Date(until); want.setMonth(want.getMonth() + 12);
+      assert.ok(Math.abs(Date.parse(s.p_until) - want) < 864e5, 'سنة من آخر الاشتراك');
+      await p.waitForSelector('[data-id=c3]'); await p.click('[data-id=c3] [data-set=stop]'); await p.waitForTimeout(400);
+      assert.ok(Date.parse(p.cloud.adminSets.pop().p_until) <= Date.now());
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
+];
