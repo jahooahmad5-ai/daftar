@@ -113,7 +113,7 @@ V.settings = (id, q, view) => {
     if (cover) return;
     try { const d = document.getElementById('dlg'); if (d && d.open) d.close(); } catch (e) { /* */ }
     cover = document.createElement('div'); cover.id = 'tabCover';
-    cover.innerHTML = '<div class="tc-box"><div style="font-size:44px">📑</div><b>دفتر مفتوح بتبويب أو شباك تاني</b><p>هون وقّفناه لحتى ما تختلط البيانات بين الاتنين.</p><button type="button" class="btn pri" id="tcUse">استعمل هون</button></div>';
+    cover.innerHTML = '<div class="tc-box"><div style="font-size:44px">📑</div><b>البرنامج مفتوح بتبويب أو شباك تاني</b><p>هون وقّفناه لحتى ما تختلط البيانات بين الاتنين.</p><button type="button" class="btn pri" id="tcUse">استعمل هون</button></div>';
     document.body.appendChild(cover);
     cover.querySelector('#tcUse').onclick = () => {
       ch.postMessage({ t: 'take', id: me, born: Date.now() });

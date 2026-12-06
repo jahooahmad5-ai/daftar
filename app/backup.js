@@ -85,7 +85,7 @@ async function autoBackupCard(el) {
     const b = e.target.closest('[data-bk]'); if (!b) return;
     const it = list.find(x => x.k === b.dataset.k); if (!it) return;
     if (b.dataset.bk === 'dl') {
-      const f = new File([it.raw.length ? JSON.stringify(JSON.parse(it.raw).db, null, 1) : ''], `دفتر-نسخة-${it.k.slice(4)}.json`, { type: 'application/json' });
+      const f = new File([it.raw.length ? JSON.stringify(JSON.parse(it.raw).db, null, 1) : ''], `النور-نسخة-${it.k.slice(4)}.json`, { type: 'application/json' });
       const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000);
       return;
     }
@@ -136,7 +136,7 @@ async function cloudBackupCard(el) {
     try { d = await Cloud.backupGet(day); } catch (err2) { toast('ما قدرنا نجيب النسخة: ' + err2.message, 1); b.disabled = false; return; }
     b.disabled = false;
     if (b.dataset.cb === 'dl') {
-      const f = new File([JSON.stringify(d, null, 1)], `دفتر-نسخة-سحابة-${day}.json`, { type: 'application/json' });
+      const f = new File([JSON.stringify(d, null, 1)], `النور-نسخة-سحابة-${day}.json`, { type: 'application/json' });
       const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000);
       return;
     }
@@ -153,25 +153,25 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 function backupShare() {
   const stamp = today(), data = backupData();
-  const full = new File([JSON.stringify(db, null, 1)], `دفتر-نسخة-كاملة-${stamp}.txt`, { type: 'text/plain' });
-  const csvs = Object.entries(data).map(([n, rows]) => new File([toCsv(rows)], `دفتر-${n}-${stamp}.csv`, { type: 'text/csv' }));
+  const full = new File([JSON.stringify(db, null, 1)], `النور-نسخة-كاملة-${stamp}.txt`, { type: 'text/plain' });
+  const csvs = Object.entries(data).map(([n, rows]) => new File([toCsv(rows)], `النور-${n}-${stamp}.csv`, { type: 'text/csv' }));
   const files = [full, ...csvs];
   const done = msg => { try { localStorage.setItem(BK_KEY, String(Date.now())); } catch (e) { /* */ } toast(msg); if (/^#?\/?$/.test(location.hash)) route(); };
   const download = async () => {
     // بديل: تنزيل الملفات عالموبايل (النسخة الكاملة + ملف إكسل واحد فيه كل الجداول)
-    const out = [new File([full], `دفتر-نسخة-كاملة-${stamp}.json`, { type: 'application/json' })];
+    const out = [new File([full], `النور-نسخة-كاملة-${stamp}.json`, { type: 'application/json' })];
     try {
       await loadXlsx();
       const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
       Object.entries(data).forEach(([n, rows]) => { const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ '': 'لا توجد بيانات' }]); ws['!views'] = [{ RTL: true }]; XLSX.utils.book_append_sheet(wb, ws, n); });
-      out.push(new File([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], `دفتر-${stamp}.xlsx`));
+      out.push(new File([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], `النور-${stamp}.xlsx`));
     } catch (e) { out.push(...csvs); }
     out.forEach((f, k) => setTimeout(() => { const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000); }, k * 500));
     done('✓ نزلت ملفات النسخة الاحتياطية بالتنزيلات — ارفعها عالدرايف');
   };
   // المشاركة لازم تبلّش فوراً بعد الكبسة (بلا انتظار) وإلا كروم بيرفض
   if (navigator.share && navigator.canShare && navigator.canShare({ files })) {
-    navigator.share({ files, title: 'نسخة احتياطية — دفتر' })
+    navigator.share({ files, title: 'نسخة احتياطية — ' + APP_NAME })
       .then(() => done('✓ انحفظت النسخة الاحتياطية'))
       .catch(e => { if (e && e.name === 'AbortError') return; download(); });
     return;

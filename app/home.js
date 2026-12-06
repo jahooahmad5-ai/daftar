@@ -98,7 +98,7 @@ function collStatement(a) {
 // دخول المدير على موبايل نقطة البيع / المحصّل (بيرجع دفتر كامل)
 function bossLogin() {
   if (!window.Cloud) return;
-  modal('🔑 دخول المدير', '<p class="muted">إيميل وكلمة سر <b>صاحب الشركة</b> — بيرجع هالموبايل دفتر كامل.</p>' + fields([{ k: 'email', l: 'الإيميل', t: 'email', req: 1, full: 1 }, { k: 'pw', l: 'كلمة السر', t: 'password', req: 1, full: 1 }]), {
+  modal('🔑 دخول المدير', '<p class="muted">إيميل وكلمة سر <b>صاحب الشركة</b> — بيرجع هالموبايل البرنامج كامل.</p>' + fields([{ k: 'email', l: 'الإيميل', t: 'email', req: 1, full: 1 }, { k: 'pw', l: 'كلمة السر', t: 'password', req: 1, full: 1 }]), {
     saveText: 'دخول',
     onSave: (d, f) => {
       const b = $('button.pri', f); b.disabled = true;

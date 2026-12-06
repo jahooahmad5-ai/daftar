@@ -626,7 +626,7 @@ const Cloud = (() => {
     try { localStorage.removeItem('daftar_seller'); localStorage.removeItem('daftar_pos_device'); localStorage.removeItem('daftar_rep_name'); } catch (e) { /* */ }
     st.posReq = null; saveSt();
     if (typeof applySellerUI === 'function') { applySellerUI(); location.hash = '#/'; route(); }
-    toast('✓ أهلاً — هاد موبايل المدير، رجع دفتر كامل');
+    toast('✓ أهلاً — هاد موبايل المدير، رجع البرنامج كامل');
   }
   async function openCompany(c) {
     const backup = db;

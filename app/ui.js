@@ -108,7 +108,7 @@ function applySellerUI() {
   const tt = document.getElementById('topTitle');
   if (on && isCollector()) { if (tt) tt.textContent = '💰 تحصيل الديون'; document.title = 'تحصيل الديون' + (myRep() ? ' — ' + myRep() : ''); }
   else if (on || posDevice()) { if (tt) tt.textContent = '🧑‍💼 نقطة البيع'; document.title = 'نقطة البيع' + (myRep() ? ' — ' + myRep() : ''); }
-  else { if (tt) tt.textContent = 'دفتر'; document.title = 'دفتر'; }
+  else { if (tt) tt.textContent = APP_NAME; document.title = APP_NAME; }
   const b = document.getElementById('sellerExit'); if (b) b.remove();
 }
 
