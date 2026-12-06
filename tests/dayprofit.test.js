@@ -40,7 +40,7 @@ module.exports = [
       await p.go('#/report/dayprofit');
       const t = await p.text('#rep');
       assert.match(t, /رز: 5 × 450 = 2,250/);
-      assert.match(t, /نزّل فاتورة الشراء يلي نسيتها/);
+      assert.match(t, /سجّل فاتورة الشراء المنسية/);
       assert.match(t, /صافي الربح 560/);
       assert.match(t, /مصاريف عامة -100/);
       assert.match(t, /آخر 7 أيام/);
@@ -80,7 +80,7 @@ module.exports = [
       await p.go('#/report/dayprofit');
       const t = await p.text('#rep');
       assert.match(t, /بسكوت: 2 × 800 = 1,600/);
-      assert.match(t, /سعر شرائها مو حقيقي/);
+      assert.match(t, /سعر شرائها غير حقيقي/);
       assert.match(t, /اكتب سعر الشراء الحقيقي لـ 1 مادة/);
       assert.deepStrictEqual(p.errors, []);
     },

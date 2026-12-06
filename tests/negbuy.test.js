@@ -24,7 +24,7 @@ module.exports = [
       assert.match(await p.text(), /شراء المواد السالبة \(2\)/);
       await p.go('#/invoice/new?type=purchase&neg=1');
       const t = await p.text();
-      assert.match(t, /حطّيتلك 2 مادة/);
+      assert.match(t, /أُضيفت 2 مادة/);
       await p.click('[data-act=save]'); await p.waitForTimeout(500);
       const r = await p.evaluate(() => {
         const e = engine(), iv = db.invoices.find(i => i.type === 'purchase');

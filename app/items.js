@@ -41,7 +41,7 @@ async function scanBarcode(onCode) {
   const fail = (why, how) => {
     done = true; clearTimeout(timer); stream?.getTracks().forEach(t => t.stop());
     $('.dlg-body', d).outerHTML = `<div class="dlg-body" style="text-align:center;padding:18px"><p style="font-size:17px;margin:0 0 8px">⚠️ ${esc(why)}</p><p class="muted" style="margin:0;white-space:pre-line">${esc(how)}</p></div>`;
-    $('footer', d).innerHTML = '<button type="button" class="btn" id="scanOk">تمام</button>';
+    $('footer', d).innerHTML = '<button type="button" class="btn" id="scanOk">حسناً</button>';
     $('#scanOk', d).onclick = () => d.close();
   };
   try {
@@ -60,9 +60,9 @@ async function scanBarcode(onCode) {
     tick();
   } catch (e) {
     const n = e && e.name;
-    if (n === 'NotAllowedError' || n === 'SecurityError') fail('البرنامج مش مسموحله يستعمل الكاميرا', 'اسمح بالكاميرا: كبّس على 🔒 أو ⓘ جنب العنوان فوق (أو من إعدادات الموبايل ← التطبيقات ← Chrome ← الأذونات ← الكاميرا)، وبعدين جرّب مرة تانية.\nأو امسح الباركود بقارئ الباركود، أو اكتبه بإيدك.');
-    else if (n === 'NotReadableError' || n === 'AbortError') fail('الكاميرا مشغولة', 'سكّر أي برنامج تاني عم يستعمل الكاميرا وجرّب مرة تانية.');
-    else if (n === 'NotFoundError' || n === 'OverconstrainedError') fail('ما لقيت كاميرا عالجهاز', 'اكتب الباركود بإيدك أو استعمل قارئ الباركود.');
+    if (n === 'NotAllowedError' || n === 'SecurityError') fail('البرنامج غير مسموح له باستخدام الكاميرا', 'اسمح باستخدام الكاميرا: اضغط على 🔒 أو ⓘ بجانب العنوان في الأعلى (أو من إعدادات الجهاز ← التطبيقات ← Chrome ← الأذونات ← الكاميرا)، ثم أعد المحاولة.\nأو امسح الباركود بقارئ الباركود، أو اكتبه يدوياً.');
+    else if (n === 'NotReadableError' || n === 'AbortError') fail('الكاميرا مشغولة', 'أغلق أي برنامج آخر يستخدم الكاميرا ثم أعد المحاولة.');
+    else if (n === 'NotFoundError' || n === 'OverconstrainedError') fail('لم يُعثر على كاميرا في الجهاز', 'اكتب الباركود بإيدك أو استعمل قارئ الباركود.');
     else fail('ما قدرت افتح الكاميرا', String((e && e.message) || n || ''));
   }
 }
@@ -124,7 +124,7 @@ V.groups = (id, q, view) => {
       const g = grp(id);
       const f = modal(`${g.code} ${g.name}`, `<div class="menu-list">
         <button type="button" class="btn" data-m="items">📦 عرض المواد</button>
-        <button type="button" class="btn" data-m="addItem">＋ مادة جديدة بهالمجموعة</button>
+        <button type="button" class="btn" data-m="addItem">＋ مادة جديدة في هذه المجموعة</button>
         <button type="button" class="btn" data-m="sub">📂 مجموعة فرعية جديدة</button>
         <button type="button" class="btn" data-m="edit">✏️ تعديل</button>
         <button type="button" class="btn red" data-m="del">🗑 حذف</button></div>`);
@@ -160,13 +160,13 @@ function itemForm(it, defGroup, after) {
   const fl = [
     { k: 'code', l: 'رمز المادة' }, { k: 'name', l: 'اسم المادة', req: 1 },
     { k: 'barcodes', l: 'الباركودات (كل باركود بسطر — يمكن إضافة أكثر من باركود)', t: 'textarea', full: 1 },
-    { k: 'variants', l: 'الأنواع تحت هالبند (الاسم الحقيقي يلي بيطلع بالفاتورة — كل نوع بسطر، ولباركود النوع: ويفر شوكولا = 6291234567890)', t: 'textarea', full: 1 },
+    { k: 'variants', l: 'الأنواع ضمن هذا البند (الاسم الفعلي الذي يظهر في الفاتورة — كل نوع في سطر، ولباركود النوع: ويفر شوكولا = 6291234567890)', t: 'textarea', full: 1 },
     { k: 'group', l: 'المجموعة', t: 'select', opts: grpOpts(), full: 1 },
     { k: 'unit', l: 'الوحدة', ph: 'قطعة، كيلو، علبة…' }, { k: 'minQty', l: 'الحد الأدنى للتنبيه', t: 'number' },
     { k: 'buyPrice', l: 'سعر الشراء', t: 'number' }, { k: 'sellPrice', l: 'سعر المبيع', t: 'number' },
     { k: 'consumerPrice', l: 'سعر المستهلك', t: 'number', full: 1 },
     { k: 'openQty', l: 'كمية أول المدة', t: 'number' }, { k: 'openCost', l: 'كلفة الوحدة أول المدة', t: 'number' },
-    { k: 'aliases', l: 'أسماء تانية (متل ما بتنكتب بطلبيات الواتس — كل اسم بسطر)', t: 'textarea', full: 1 },
+    { k: 'aliases', l: 'أسماء أخرى (كما تُكتب في طلبيات واتساب — كل اسم في سطر)', t: 'textarea', full: 1 },
   ];
   const vals = it ? { ...it, barcodes: (it.barcodes || []).join('\n'), aliases: (it.aliases || []).join('\n'), variants: variantsText(it) } : { code: nextItemCode(), unit: 'قطعة', group: defGroup && defGroup !== 'none' ? defGroup : '' };
   const f = modal(it ? 'تعديل مادة' : 'مادة جديدة', fields(fl, vals) +
@@ -180,7 +180,7 @@ function itemForm(it, defGroup, after) {
         if (!c) continue;
         const other = db.items.find(x => x !== it && itemCodes(x).includes(c));
         if (other) { toast(`الرمز/الباركود ${c} مستخدم للمادة: ${other.name}${codeVariant(other, c) ? ` (${codeVariant(other, c)})` : ''}`, 1); return false; }
-        if ((c === code || barcodes.includes(c)) && vcodes[c]) { toast(`الباركود ${c} محطوط للمادة وللنوع «${vcodes[c]}» سوا — خلّيه بمحل واحد`, 1); return false; }
+        if ((c === code || barcodes.includes(c)) && vcodes[c]) { toast(`الباركود ${c} مستخدم للمادة وللنوع «${vcodes[c]}» معاً — اجعله في مكان واحد`, 1); return false; }
       }
       const aliases = String(d.aliases || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
       const aliasKeys = window.OrderPaste ? [...new Set(aliases.map(OrderPaste.keyOfText).filter(Boolean))] : [];
@@ -211,14 +211,14 @@ function itemForm(it, defGroup, after) {
   const vt = $('[name=variants]', f);
   if (vt && canScan()) {
     const vb = document.createElement('button'); vb.type = 'button'; vb.className = 'btn'; vb.id = 'vcScan'; vb.style.gridColumn = '1 / -1';
-    vb.textContent = '📷 باركود للنوع (كبّس على سطر النوع أول)'; vt.closest('.fld').after(vb);
+    vb.textContent = '📷 باركود للنوع (اضغط على سطر النوع أولاً)'; vt.closest('.fld').after(vb);
     let caret = 0; const keep = () => { caret = vt.selectionStart || 0; };
     vt.addEventListener('keyup', keep); vt.addEventListener('click', keep); vt.addEventListener('blur', keep);
     vb.onclick = () => {
       const lines = vt.value.split('\n'); let pos = 0, li = lines.length - 1;
       for (let i = 0; i < lines.length; i++) { if (caret <= pos + lines[i].length) { li = i; break; } pos += lines[i].length + 1; }
       const nm = (lines[li] || '').split('=')[0].trim();
-      if (!nm) return toast('اكتب اسم النوع وكبّس على سطره، وبعدين امسح باركوده', 1);
+      if (!nm) return toast('اكتب اسم النوع واضغط على سطره، ثم امسح باركوده', 1);
       scanBarcode(c => {
         const L = vt.value.split('\n'), [a, ...r] = L[li].split('='), cs = parseCodes(r.join('='));
         if (!cs.includes(c)) cs.push(c);
@@ -260,7 +260,7 @@ V.items = (id, q, view) => {
     showHid ? `<a class="btn" href="#/items">رجوع للمواد</a>` : `${nHid ? `<a class="btn" href="#/items?h=1">🙈 المواد المهملة (${nHid})</a>` : ''}${negItems().length ? `<a class="btn" href="#/invoice/new?type=purchase&neg=1">🛒 شراء المواد السالبة (${negItems().length})</a>` : ''}<a class="btn" href="#/groups">📂 المجموعات</a><button class="btn" data-act="import">📥 استيراد Excel</button><button class="btn pri" data-act="add">+ مادة جديدة</button>`) + `
     <div class="card"><div class="filters" style="margin-bottom:10px"><select id="gf" style="flex:1;min-width:160px">${optsHtml(gOpts, gf)}</select>
     <input class="search" id="q" placeholder="🔎 بحث بالاسم أو الرمز أو الباركود" style="flex:2;min-width:180px"></div>
-    ${showHid ? '<p class="muted" style="margin-top:0">هالمواد ما بتطلع بقائمة المواد ولا بالبحث بالفاتورة (بس بالباركود)، وحساباتها القديمة متل ما هي.</p>' : ''}
+    ${showHid ? '<p class="muted" style="margin-top:0">هذه المواد لا تظهر في قائمة المواد ولا في البحث داخل الفاتورة (بالباركود فقط)، وتبقى حساباتها القديمة كما هي.</p>' : ''}
     ${table([`<label class="sel-ck"><input type="checkbox" id="selAll"><span>الرمز</span></label>`, 'المادة', 'الوحدة', 'الكمية', 'متوسط الكلفة', 'قيمة المخزون', 'سعر المبيع', 'سعر المستهلك', ''], rows,
       `<tr><td colspan="5">إجمالي قيمة المخزون (${list.length} مادة)</td><td class="n">${fmt(tv)}</td><td colspan="3"></td></tr>`)}</div>
     <div class="sel-bar" id="selBar" hidden><b id="selN"></b>
@@ -273,7 +273,7 @@ V.items = (id, q, view) => {
   $('#selAll', view).onchange = e => { $$('tbody tr[data-name]', view).forEach(tr => { if (tr.style.display !== 'none') $('[data-sel]', tr).checked = e.target.checked; }); selUpd(); };
   const setHidden = (ids, h) => {
     db.items.forEach(i => { if (ids.includes(i.id)) { if (h) i.hidden = true; else delete i.hidden; } });
-    save(); toast(h ? `🙈 انحطّ ${ids.length} مادة بالمهملة` : `↩️ رجعت ${ids.length} مادة لقائمة المواد`); route();
+    save(); toast(h ? `🙈 نُقلت ${ids.length} مادة إلى المهملة` : `↩️ أُعيدت ${ids.length} مادة إلى قائمة المواد`); route();
   };
   $('#q', view).oninput = e => { const s = normAr(e.target.value); $$('tbody tr[data-name]', view).forEach(tr => (tr.style.display = tr.dataset.name.includes(s) ? '' : 'none')); };
   $('#gf', view).onchange = e => go('#/items' + (e.target.value ? '?g=' + e.target.value : ''));
@@ -282,7 +282,7 @@ V.items = (id, q, view) => {
     import: () => window.ItemImport && ItemImport.open(),
     edit: id => itemForm(db.items.find(i => i.id === id)),
     del: id => {
-      if (db.invoices.some(inv => inv.lines.some(l => l.item === id))) return toast('لا يمكن حذف مادة مستخدمة في فواتير — فيك تحطها بالمهملة 🙈', 1);
+      if (db.invoices.some(inv => inv.lines.some(l => l.item === id))) return toast('لا يمكن حذف مادة مستخدمة في فواتير — يمكنك نقلها إلى المهملة 🙈', 1);
       if (!confirm('حذف المادة؟')) return;
       db.items = db.items.filter(i => i.id !== id); save(); route();
     },
@@ -295,10 +295,10 @@ V.items = (id, q, view) => {
       // المواد اللي إلها فواتير ما بتنحذف (بتخرب الحسابات) — بنعرض نحطها بالمهملة بدالها
       const used = new Set(); db.invoices.forEach(inv => inv.lines.forEach(l => used.add(l.item)));
       const free = ids.filter(id => !used.has(id)), busy = ids.filter(id => used.has(id));
-      if (free.length && !confirm(`حذف ${free.length} مادة نهائياً؟${busy.length ? `\n(${busy.length} مادة إلها فواتير ما بتنحذف)` : ''}`)) return;
-      if (free.length) { db.items = db.items.filter(i => !free.includes(i.id)); save(); toast(`🗑 انحذف ${free.length} مادة`); }
-      if (busy.length && !showHid && confirm(`${busy.length} مادة إلها فواتير وما بتنحذف (بتخرب الحسابات).\nبدك نحطهن بالمهملة؟ (ما بيعودوا يطلعوا بقائمة المواد)`)) return setHidden(busy, true);
-      if (busy.length && (showHid || !free.length)) toast(`${busy.length} مادة إلها فواتير ما انحذفت`, 1);
+      if (free.length && !confirm(`حذف ${free.length} مادة نهائياً؟${busy.length ? `\n(${busy.length} مادة لها فواتير لن تُحذف)` : ''}`)) return;
+      if (free.length) { db.items = db.items.filter(i => !free.includes(i.id)); save(); toast(`🗑 حُذفت ${free.length} مادة`); }
+      if (busy.length && !showHid && confirm(`${busy.length} مادة لها فواتير ولا يمكن حذفها (لأن ذلك يُفسد الحسابات).\nهل تريد نقلها إلى المهملة؟ (لن تظهر بعد ذلك في قائمة المواد)`)) return setHidden(busy, true);
+      if (busy.length && (showHid || !free.length)) toast(`${busy.length} مادة لها فواتير لم تُحذف`, 1);
       route();
     },
   });

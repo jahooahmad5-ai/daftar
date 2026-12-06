@@ -61,7 +61,7 @@ module.exports = [
       await p.evaluate(() => { db.transfers.push({ id: 't1', no: 1, date: '2026-12-01', created: 2, from: 'shop', to: 'car:محمد', lines: [{ item: 'it1', qty: 3 }] }); save(); route(); });
       assert.match(await p.text(), /بضاعتي/);
       await p.go('#/car');
-      assert.match(await p.text(), /بضاعتي بالسيارة/); assert.match(await p.text(), /بسكوت 3/);
+      assert.match(await p.text(), /بضاعتي في السيارة/); assert.match(await p.text(), /بسكوت 3/);
       assert.strictEqual(await p.locator('a[href*="from=shop"]').count(), 0, 'المندوب ما بيحمّل لحاله');
       await p.go('#/transfer/new'); assert.doesNotMatch(p.url(), /transfer/, 'صفحة النقل مسكّرة عالمندوب');
       await p.evaluate(d => localStorage.setItem('daftar_draft_sale', d), draft(5));
@@ -70,7 +70,7 @@ module.exports = [
       const n0 = await p.evaluate(() => db.invoices.length);
       const msgs = []; p.on('dialog', d => msgs.push(d.message()));
       await p.click('[data-act=save]'); await p.waitForTimeout(600);
-      assert.ok(msgs.some(m => /أكتر من اللي معك بالسيارة/.test(m) && /بالفاتورة 5 — بالسيارة 3/.test(m)), msgs.join('|'));
+      assert.ok(msgs.some(m => /أكثر مما معك في السيارة/.test(m) && /بالفاتورة 5 — بالسيارة 3/.test(m)), msgs.join('|'));
       assert.strictEqual(await p.evaluate(() => db.invoices.length), n0, 'لغى ← ما لازم تنحفظ');
       assert.deepStrictEqual(p.errors, []);
     },
@@ -118,7 +118,7 @@ module.exports = [
       await p.check('[name=unload]');
       const box0 = await p.evaluate(() => natural(acc('repbox_1'), rollAll().repbox_1));
       await p.click('[data-act=apply]'); await p.waitForTimeout(400);
-      const r = await p.evaluate(() => ({ it1: engine().stock.it1.loc, it2: engine().stock.it2.loc, box: natural(acc('repbox_1'), rollAll().repbox_1), inv: db.invoices.find(i => i.note === 'نقص بجرد السيارة') }));
+      const r = await p.evaluate(() => ({ it1: engine().stock.it1.loc, it2: engine().stock.it2.loc, box: natural(acc('repbox_1'), rollAll().repbox_1), inv: db.invoices.find(i => i.note === 'نقص في جرد السيارة') }));
       assert.strictEqual(r.box - box0, 2000, 'النقص لازم يصير دين على صندوق المندوب');
       assert.deepStrictEqual([r.inv.rep, r.inv.lines[0].qty, r.inv.lines[0].price], ['محمد', 2, 1000]);
       assert.deepStrictEqual(r.it1, { shop: 98, 'car:محمد': 0 });
@@ -155,7 +155,7 @@ module.exports = [
       await p.evaluate(() => { db.transfers.push({ id: 't1', no: 1, date: '2026-12-01', created: 2, from: 'shop', to: 'car:محمد', lines: [{ item: 'it1', qty: 2 }] }); save(); });
       await p.go('#/car/' + encodeURIComponent('محمد'));
       await p.click('[data-act=off]'); await p.waitForTimeout(200);
-      assert.match(await p.text('#toast'), /لسا في بضاعة بالسيارة/);
+      assert.match(await p.text('#toast'), /لا تزال هناك بضاعة في السيارة/);
       await p.evaluate(() => { db.invoices.push({ id: 'a', type: 'sale', no: 1, date: '2026-12-01', created: 3, pay: 'cash', cashAcc: 'cash', party: '', cur: 'base', rate: '', lines: [{ item: 'it1', qty: 2, price: 1000 }], discount: 0, rep: 'محمد' }); save(); route(); });
       await p.click('[data-act=off]'); await p.waitForTimeout(300);
       assert.strictEqual(await p.evaluate(() => carOn('محمد')), false);

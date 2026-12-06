@@ -47,7 +47,7 @@ module.exports = [
       await p.go('#/'); await p.go('#/debts');
       assert.doesNotMatch(await p.text('.kpi.p'), /بالقديم/);
       assert.match(t, /أحمد/); assert.match(t, /سمير/); assert.doesNotMatch(t, /خالد/);
-      assert.match(t, /سمير.*ما دفع ولا مرة/);
+      assert.match(t, /سمير.*لم يدفع/);
       // فلتر «أكتر من ٣٠ يوم»
       await p.go('#/debts?f=30');
       const t2 = await p.text();
@@ -95,7 +95,7 @@ module.exports = [
       await p.go('#/'); assert.match(await p.text(), /1 زبون موعد دفعتهم اليوم/);
       // الفاتورة المفتوحة لأحمد بتحذّر من تجاوز السقف
       await p.go('#/invoice/i3'); await p.waitForTimeout(300);
-      assert.match(await p.text(), /رح يتجاوز سقف الدين/);
+      assert.match(await p.text(), /سيتجاوز سقف الدين/);
       // شيل الموعد
       await p.go('#/debts'); await p.click('[data-act=setup][data-id=c1]'); await p.waitForTimeout(200);
       await p.click('#pClr'); await p.waitForTimeout(300);
@@ -127,7 +127,7 @@ module.exports = [
       await p.click('.ph [data-act=add]'); await p.waitForTimeout(200);
       await p.selectOption('#dlg [name=acc]', 'c3');
       await p.fill('#dlg [name=amount]', '5000'); await p.fill('#dlg [name=note]', 'سلفة');
-      assert.match(await p.text('#dEq'), /رصيده هلق: 0 ← بعد الإضافة: 5,000/);
+      assert.match(await p.text('#dEq'), /رصيده الآن: 0 ← بعد الإضافة: 5,000/);
       const refresh = v => p.evaluate(v => { db.settings.showOld = v; document.querySelector('#dlg form').dispatchEvent(new Event('input', { bubbles: true })); }, v);
       const old0 = await p.evaluate(() => db.settings.showOld);
       await refresh('');
@@ -168,7 +168,7 @@ module.exports = [
       // سمير عليه 1000 ودفعهن كاملين
       await p.click('[data-act=settle][data-id=c2]'); await p.waitForTimeout(200);
       assert.strictEqual(await p.inputValue('#dlg [name=paid]'), '1000', 'المبلغ لازم يكون كامل الرصيد لحاله');
-      assert.match(await p.text('#stInfo'), /دفع كل يلي عليه/);
+      assert.match(await p.text('#stInfo'), /دفع كل ما عليه/);
       await p.click('#dlg footer .btn.pri'); await p.waitForTimeout(400);
       let r = await p.evaluate(() => ({ bal: partyBal(acc('c2')), v: db.vouchers.filter(v => v.acc === 'c2').map(v => [v.type, v.amount]), disc: !!acc('discAllowed') }));
       assert.strictEqual(r.bal, 0); assert.deepStrictEqual(r.v, [['receipt', 1000]]); assert.strictEqual(r.disc, false, 'ما في حسم ← ما لازم ينعمل حساب');
@@ -181,7 +181,7 @@ module.exports = [
       assert.deepStrictEqual(r, { bal: 0, disc: 300, type: 'expense', recv: [3700] });
       const t = await p.text();
       assert.doesNotMatch(t, /أحمد/); assert.doesNotMatch(t, /سمير/);
-      assert.match(t, /ما في ديون/);
+      assert.match(t, /لا توجد ديون/);
       assert.deepStrictEqual(p.errors, []);
     },
   },
@@ -194,7 +194,7 @@ module.exports = [
       const n0 = await p.evaluate(() => db.vouchers.length + db.entries.length);
       await p.click('[data-act=settle][data-id=c1]'); await p.waitForTimeout(200);
       await p.fill('#dlg [name=paid]', '5000'); await p.click('#dlg footer .btn.pri'); await p.waitForTimeout(300);
-      assert.match(await p.text('#toast'), /أكبر من يلي عليه/);
+      assert.match(await p.text('#toast'), /أكبر مما عليه/);
       await p.fill('#dlg [name=paid]', '1000'); await p.click('#dlg footer .btn.pri'); await p.waitForTimeout(300);
       assert.strictEqual(await p.evaluate(() => db.vouchers.length + db.entries.length), n0, 'لغى التأكيد ← ولا شي انحفظ');
       assert.strictEqual(await p.evaluate(() => partyBal(acc('c1'))), 4000);

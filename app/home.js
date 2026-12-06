@@ -22,18 +22,18 @@ function sellerHome(view) {
   <p style="text-align:center;margin-top:4px"><button class="btn" style="font-size:12px;opacity:.7" data-act="boss">🔑 دخول المدير</button></p>`;
   if (window.Cloud) {
     const ci = Cloud.info();
-    if (ci.relink) view.insertAdjacentHTML('afterbegin', '<div class="card warn-card"><b>🔄 هالموبايل بحاجة تفعيل من جديد من المدير</b><br><span class="muted">وصله طلب على موبايله. فيك تكمّل بيع عادي، والمبيعات بترتفع لحالها بعد التفعيل.</span></div>');
-    else if (!ci.linked && ci.posReq) view.insertAdjacentHTML('beforeend', '<div class="card warn-card"><b>📶 هالموبايل مش متصل بالسحابة هلق</b><br><span class="muted">فيك تكمّل بيع — المبيعات محفوظة وبترتفع لحالها أول ما يرجع النت. إذا ضل هيك، خلّي المدير يبعتلك رابط نقطة البيع من جديد.</span></div>');
+    if (ci.relink) view.insertAdjacentHTML('afterbegin', '<div class="card warn-card"><b>🔄 هذا الجهاز بحاجة إلى إعادة التفعيل من المدير</b><br><span class="muted">وصل الطلب إلى جهاز المدير. يمكنك متابعة البيع كالمعتاد، وتُرفع المبيعات تلقائياً بعد التفعيل.</span></div>');
+    else if (!ci.linked && ci.posReq) view.insertAdjacentHTML('beforeend', '<div class="card warn-card"><b>📶 هذا الجهاز غير متصل بالسحابة حالياً</b><br><span class="muted">يمكنك متابعة البيع — المبيعات محفوظة وتُرفع تلقائياً عند عودة الإنترنت. إذا استمرت المشكلة، اطلب من المدير إرسال رابط نقطة البيع من جديد.</span></div>');
     else if (!ci.linked) { const c = document.createElement('div'); c.className = 'card'; view.appendChild(c); Cloud.card(c); }
   }
   bindInstall(view);
   if (!repName()) {
-    modal('🧑‍💼 اسم المندوب', '<p class="muted">اكتب اسمك مرة وحدة — بيطلع على كل فواتيرك.</p>' + fields([{ k: 'name', l: 'اسم المندوب', req: 1, full: 1 }]), {
+    modal('🧑‍💼 اسم المندوب', '<p class="muted">اكتب اسمك مرة واحدة — يظهر على كل فواتيرك.</p>' + fields([{ k: 'name', l: 'اسم المندوب', req: 1, full: 1 }]), {
       saveText: 'حفظ', onSave: d => { const n = String(d.name || '').trim(); if (!n) return false; localStorage.setItem(REP_KEY, n); route(); },
     });
   }
   onAct(view, {
-    sync: async () => { if (!window.Cloud || !Cloud.info().linked) return toast('المزامنة مش مربوطة — سجّل دخول من تحت', 1); await Cloud.sync(true); route(); },
+    sync: async () => { if (!window.Cloud || !Cloud.info().linked) return toast('المزامنة غير مفعّلة — سجّل الدخول من الأسفل', 1); await Cloud.sync(true); route(); },
     boss: () => bossLogin(),
   });
   if (window.Cloud) Cloud.pill();
@@ -46,7 +46,7 @@ function collectorHome(view) {
     .sort((x, y) => y.bal - x.bal || x.a.name.localeCompare(y.a.name, 'ar'));
   const total = r2(list.reduce((s, d) => s + Math.max(0, d.bal), 0));
   const got = r2(db.vouchers.filter(v => v.type === 'receipt' && v.date === t && v.rep === me).reduce((s, v) => s + num(v.amount) * docRate(v), 0));
-  const ago = n => (n === 0 ? 'اليوم' : n === 1 ? 'مبارح' : `قبل ${n} يوم`);
+  const ago = n => (n === 0 ? 'اليوم' : n === 1 ? 'أمس' : `قبل ${n} يوم`);
   const cards = list.map(d => {
     const a = d.a, cls = d.bal <= 0 ? 'g' : d.age > 90 ? 'r' : d.age > 30 ? 'a' : 'g';
     return `<div class="debt ${cls}" data-name="${esc(normAr(a.name + ' ' + (a.phone || '')))}">
@@ -54,8 +54,8 @@ function collectorHome(view) {
         <div class="debt-amt">${d.bal > 0 ? fmt(d.bal) + ` <small>${C}</small>` : '<small>✅ مسدّد</small>'}${oldOn() && d.bal > 0 ? `<small class="muted">بالقديم ${oldAmt(d.bal)}</small>` : ''}</div></div>
       <div class="debt-tags">
         ${d.bal > 0 ? `<span class="tag ${cls}">⏳ عمر الدين: ${d.age ? d.age + ' يوم' : 'من اليوم'}</span>` : ''}
-        <span class="tag">${d.lastPay ? '💵 آخر دفعة ' + ago(daysSince(d.lastPay)) : '💵 ما دفع ولا مرة'}</span>
-        ${d.promise ? `<span class="tag ${promiseDue(d) ? 'r' : 'p'}">📅 وعد يدفع ${d.promise === t ? 'اليوم' : esc(d.promise) + (promiseDue(d) ? ' — فات الموعد' : '')}</span>` : ''}
+        <span class="tag">${d.lastPay ? '💵 آخر دفعة ' + ago(daysSince(d.lastPay)) : '💵 لم يدفع أي مرة'}</span>
+        ${d.promise ? `<span class="tag ${promiseDue(d) ? 'r' : 'p'}">📅 وعد بالدفع ${d.promise === t ? 'اليوم' : esc(d.promise) + (promiseDue(d) ? ' — فات الموعد' : '')}</span>` : ''}
       </div>
       ${a.promiseNote ? `<p class="muted debt-note">📝 ${esc(a.promiseNote)}</p>` : ''}
       <div class="debt-acts">
@@ -65,17 +65,17 @@ function collectorHome(view) {
       </div></div>`;
   }).join('');
   view.innerHTML = head(`💰 تحصيل الديون — ${esc(me)}`, `<button class="btn pri sync-btn" id="homeSync" data-act="sync">🔄 مزامنة</button><span class="muted">${t}</span>`) + `
-    <div class="kpis">${kpi('الديون على زباينك', `${fmt(total)} <small>${C}</small>`, 'p')}${kpi('قبضت اليوم', `${fmt(got)} <small>${C}</small>`, 'g')}${kpi('عدد الزباين', list.length)}</div>
-    ${myBox() ? `<p class="muted" style="text-align:center">💰 المصاري بتنزل بـ: <b>${esc(myBox().name)}</b> — <a href="#/vouchers">🧾 سنداتي</a></p>` : `<p class="bad" style="text-align:center">${NO_BOX}</p>`}
+    <div class="kpis">${kpi('الديون على زبائنك', `${fmt(total)} <small>${C}</small>`, 'p')}${kpi('المقبوض اليوم', `${fmt(got)} <small>${C}</small>`, 'g')}${kpi('عدد الزبائن', list.length)}</div>
+    ${myBox() ? `<p class="muted" style="text-align:center">💰 تُسجَّل المبالغ في: <b>${esc(myBox().name)}</b> — <a href="#/vouchers">🧾 سنداتي</a></p>` : `<p class="bad" style="text-align:center">${NO_BOX}</p>`}
     ${list.length > 4 ? '<div class="debt-tools"><input class="search" id="q" placeholder="🔎 بحث بالاسم أو الهاتف"></div>' : ''}
-    <div class="debts">${cards || '<div class="card empty">⏳ لسا ما وصلك ولا زبون — اكبس 🔄 مزامنة، أو خلّي المدير يختارلك الزباين</div>'}</div>
+    <div class="debts">${cards || '<div class="card empty">⏳ لم يصلك أي زبون بعد — اضغط 🔄 مزامنة، أو اطلب من المدير اختيار الزبائن لك</div>'}</div>
     ${installCardHtml()}
     <p class="muted" style="text-align:center;margin-top:14px">الإصدار ${APP_VERSION}</p>
     <p style="text-align:center;margin-top:4px"><button class="btn" style="font-size:12px;opacity:.7" data-act="boss">🔑 دخول المدير</button></p>`;
   const q = $('#q', view); if (q) q.oninput = e => { const s = normAr(e.target.value); $$('.debt', view).forEach(c => (c.style.display = c.dataset.name.includes(s) ? '' : 'none')); };
   bindInstall(view);
   onAct(view, {
-    sync: async () => { if (!window.Cloud || !Cloud.info().linked) return toast('المزامنة مش مربوطة', 1); await Cloud.sync(true); route(); },
+    sync: async () => { if (!window.Cloud || !Cloud.info().linked) return toast('المزامنة غير مفعّلة', 1); await Cloud.sync(true); route(); },
     pay: id => sellerReceipt(id),
     wa: id => { const d = list.find(x => x.a.id === id); if (d) waSend(d.a, waDebtText(d)); },
     st: id => { const a = acc(id); if (a) collStatement(a); },
@@ -98,7 +98,7 @@ function collStatement(a) {
 // دخول المدير على موبايل نقطة البيع / المحصّل (بيرجع دفتر كامل)
 function bossLogin() {
   if (!window.Cloud) return;
-  modal('🔑 دخول المدير', '<p class="muted">إيميل وكلمة سر <b>صاحب الشركة</b> — بيرجع هالموبايل البرنامج كامل.</p>' + fields([{ k: 'email', l: 'الإيميل', t: 'email', req: 1, full: 1 }, { k: 'pw', l: 'كلمة السر', t: 'password', req: 1, full: 1 }]), {
+  modal('🔑 دخول المدير', '<p class="muted">إيميل وكلمة سر <b>صاحب الشركة</b> — يعود البرنامج كاملاً على هذا الجهاز.</p>' + fields([{ k: 'email', l: 'الإيميل', t: 'email', req: 1, full: 1 }, { k: 'pw', l: 'كلمة السر', t: 'password', req: 1, full: 1 }]), {
     saveText: 'دخول',
     onSave: (d, f) => {
       const b = $('button.pri', f); b.disabled = true;
@@ -126,8 +126,8 @@ function posTodayCard() {
   }).join('');
   const C = esc(cur());
   return `<div class="card pos-today"><h3>🧑‍💼 فواتير نقطة البيع — اليوم <span><a class="mini" href="#/report/soldby?rep=${encodeURIComponent([...reps][0] || db.invoices.find(i => i.rep).rep)}">📦 بالمواد</a> <a class="mini" href="#/invoices?t=sale&rep=${encodeURIComponent([...reps][0] || db.invoices.find(i => i.rep).rep)}">كلها ←</a></span></h3>
-    <div class="kpis k3">${kpi('مبيعات (' + C + ')', fmt(r2(S)), 'p')}${kpi('انقبض (' + C + ')', fmt(r2(P)), 'g')}${kpi('زاد على الزباين', fmt(r2(A)), 'r')}</div>
-    ${table(['الرقم', 'الزبون', 'الصافي', 'دفع', 'زاد عحسابه'], rows,
+    <div class="kpis k3">${kpi('مبيعات (' + C + ')', fmt(r2(S)), 'p')}${kpi('المقبوض (' + C + ')', fmt(r2(P)), 'g')}${kpi('أُضيف على الزبائن', fmt(r2(A)), 'r')}</div>
+    ${table(['الرقم', 'الزبون', 'الصافي', 'دفع', 'أُضيف إلى حسابه'], rows,
       list.length ? `<tr><td colspan="2">المجموع (${list.length} فاتورة)</td><td class="n">${fmt(r2(S))}</td><td class="n">${fmt(r2(P))}</td><td class="n">${fmt(r2(A))}</td></tr>` : '')}</div>`;
 }
 V.home = (id, q, view) => {
@@ -149,9 +149,9 @@ V.home = (id, q, view) => {
     // مع السحابة: النسخة اليومية بتنعمل لحالها، فالتذكير بنسخة «برا السحابة» كل أسبوع (إذا صار شي لحساب السحابة نفسه)
     if (window.Cloud && Cloud.info().owner) {
       const ex = extBackup(), old = Date.now() - ex > EXT_EVERY, days = Math.floor((Date.now() - ex) / 864e5);
-      return `<button class="btn sync-btn ${old ? 'warn pri' : 'ok'}" data-act="backup" title="نسخة برا السحابة (درايف، واتساب، إيميل)">💾 ${old ? (ex ? 'صرلك أكتر من أسبوع بلا نسخة برا السحابة' : 'ما في ولا نسخة برا السحابة') : 'نسخة احتياطية — ' + (days < 1 ? 'اليوم ✓' : `من ${days} يوم ✓`)}</button>`;
+      return `<button class="btn sync-btn ${old ? 'warn pri' : 'ok'}" data-act="backup" title="نسخة خارج السحابة (درايف، واتساب، إيميل)">💾 ${old ? (ex ? 'مضى أكثر من أسبوع دون نسخة خارج السحابة' : 'لا توجد أي نسخة خارج السحابة') : 'نسخة احتياطية — ' + (days < 1 ? 'اليوم ✓' : `من ${days} يوم ✓`)}</button>`;
     }
-    const lb = lastBackup(), old = Date.now() - lb > 864e5; return `<button class="btn sync-btn ${old ? 'warn pri' : 'ok'}" data-act="backup">💾 نسخة احتياطية${lb ? (old ? ' — صرلها أكتر من يوم' : ' — اليوم ✓') : ' — ما في ولا نسخة'}</button>`; })()}<span class="muted">${today()}</span>`) + `
+    const lb = lastBackup(), old = Date.now() - lb > 864e5; return `<button class="btn sync-btn ${old ? 'warn pri' : 'ok'}" data-act="backup">💾 نسخة احتياطية${lb ? (old ? ' — منذ أكثر من يوم' : ' — اليوم ✓') : ' — لا توجد أي نسخة'}</button>`; })()}<span class="muted">${today()}</span>`) + `
   <div class="quick">
     <a href="#/invoice/new?type=sale"><i>🧾</i>فاتورة مبيع</a>
     <a href="#/invoice/new?type=purchase"><i>🛒</i>فاتورة شراء</a>
@@ -159,15 +159,15 @@ V.home = (id, q, view) => {
     <a href="#/vouchers?new=payment"><i>📤</i>سند دفع</a>
     <a href="#/debts"><i>💳</i>الديون</a>
     <a href="#/report/dayprofit"><i>💰</i>الأرباح اليومية</a>
-    <a href="#/report/soldby"><i>📊</i>قديش انباع</a>
+    <a href="#/report/soldby"><i>📊</i>المبيعات حسب المادة</a>
     <a href="#/reports"><i>📊</i>التقارير</a>
   </div>
-  ${(() => { const n = outboxDocs().length; return n ? `<a class="card ob-home" href="#/outbox">📤 <b>${n} رسالة من المندوب</b> بانتظار تنبعت للزباين من موبايلك ← <u>افتح</u></a>` : ''; })()}
-  ${(() => { const n = debtors().filter(promiseDue).length; return n ? `<a class="card ob-home" href="#/debts?f=due">📅 <b>${n} زبون</b> موعد دفعتهم اليوم أو فات ← <u>الديون</u></a>` : ''; })()}
+  ${(() => { const n = outboxDocs().length; return n ? `<a class="card ob-home" href="#/outbox">📤 <b>${n} رسالة من المندوب</b> بانتظار إرسالها إلى الزبائن من جهازك ← <u>فتح</u></a>` : ''; })()}
+  ${(() => { const n = debtors().filter(promiseDue).length; return n ? `<a class="card ob-home" href="#/debts?f=due">📅 <b>${n} زبون</b> موعد دفعتهم اليوم أو قد فات ← <u>الديون</u></a>` : ''; })()}
   ${(() => { const bx = postable().filter(a => a.repBox); return bx.length ? `<div class="card"><h3>💰 صناديق المندوبين</h3>${table(['الصندوق', 'الرصيد', ''], bx.map(a => `<tr><td>${esc(a.name)}<br><small class="muted rep-seen" data-rep="${esc(a.repBox)}"></small></td><td class="n">${fmt(bal(a.id))} ${esc(cur())}</td><td><button class="btn pri" data-act="takeBox" data-id="${a.id}">📥 استلام</button> <a class="btn" href="#/car/${encodeURIComponent(a.repBox)}">🚚 ${carOn(a.repBox) ? 'السيارة' : 'سيارة؟'}</a></td></tr>`).join(''))}</div>` : ''; })()}
   ${posTodayCard()}
   <div class="cols2">
-    <div class="card"><h3>آخر الفواتير${db.invoices.some(i => i.rep) ? ' (من موبايلك)' : ''}</h3>${table(['الرقم', 'النوع', 'التاريخ', 'الطرف', 'الصافي', 'زاد عالحساب'],
+    <div class="card"><h3>آخر الفواتير${db.invoices.some(i => i.rep) ? ' (من جهازك)' : ''}</h3>${table(['الرقم', 'النوع', 'التاريخ', 'الطرف', 'الصافي', 'أُضيف إلى الحساب'],
       recent.map(i => `<tr data-act="open" data-id="${esc(i.id)}"><td>${esc(i.no)}</td><td><span class="badge ${typeCls(i.type)}">${INV_TYPES[i.type]}</span></td><td class="n">${esc(i.date)}</td><td>${esc(accName(i.party) || 'نقدي')}</td><td class="n">${fmt(invTotals(i).net)} <small class="muted">${esc(docSym(i))}</small></td>${restCell(invRest(i))}</tr>`).join(''), '', 'inv-mini home-inv')}</div>
     <div class="card"><h3>مواد وصلت للحد الأدنى</h3>${table(['المادة', 'الكمية', 'الحد الأدنى'],
       low.map(i => `<tr><td>${esc(i.name)}</td><td class="n"><span class="badge low">${fmt(st[i.id]?.qty || 0)}</span></td><td class="n">${fmt(i.minQty)}</td></tr>`).join(''))}
@@ -188,7 +188,7 @@ V.home = (id, q, view) => {
     takeBox: id => takeFromRep(id, bal(id)),
     backup: () => backupShare(),
     sync: async () => {
-      if (!window.Cloud || !Cloud.info().linked) { toast('المزامنة مش مربوطة — اربطها من الإعدادات', 1); return go('#/settings'); }
+      if (!window.Cloud || !Cloud.info().linked) { toast('المزامنة غير مفعّلة — فعّلها من الإعدادات', 1); return go('#/settings'); }
       await Cloud.sync(true);
       if (/^#\/?$/.test(location.hash) || location.hash === '') route();
     },
@@ -205,7 +205,7 @@ function takeFromRep(boxId, balance) {
     { k: 'to', l: 'إلى الصندوق', t: 'select', opts: accOpts(to), req: 1 },
     { k: 'date', l: 'التاريخ', t: 'date', req: 1 },
     { k: 'note', l: 'ملاحظة', full: 1 },
-  ], { amount: balance > 0 ? r2(balance) : '', to: to[0]?.id, date: today() }) + `<p class="muted">رصيد صندوقه هلق: <b>${fmt(balance)} ${esc(cur())}</b></p>`, {
+  ], { amount: balance > 0 ? r2(balance) : '', to: to[0]?.id, date: today() }) + `<p class="muted">رصيد صندوقه الآن: <b>${fmt(balance)} ${esc(cur())}</b></p>`, {
     saveText: 'استلام',
     onSave: d => {
       const amt = r2(num(d.amount));
@@ -213,7 +213,7 @@ function takeFromRep(boxId, balance) {
       if (amt > r2(balance) && !confirm(`المبلغ أكبر من رصيد صندوقه (${fmt(balance)}). متابعة؟`)) return false;
       db.entries.push({ id: uid(), ...newNo('entry'), date: d.date, desc: 'استلام من ' + box.name + (d.note ? ' — ' + d.note : ''),
         lines: [{ acc: d.to, dr: amt, cr: 0, note: '' }, { acc: box.id, dr: 0, cr: amt, note: '' }] });
-      save(); toast(`✓ استلمت ${fmt(amt)} ${cur()}`); route();
+      save(); toast(`✓ تم استلام ${fmt(amt)} ${cur()}`); route();
     },
   });
 }
@@ -288,8 +288,8 @@ function repSeenFill() {
   const seen = window.Cloud && Cloud.repSeen ? Cloud.repSeen() : {};
   document.querySelectorAll('.rep-seen').forEach(el => {
     const t = seen[el.dataset.rep]; if (!t) { el.textContent = ''; return; }
-    const m = Math.round((Date.now() - t) / 6e4), txt = m < 2 ? 'هلق' : m < 60 ? `من ${m} دقيقة` : m < 1440 ? `من ${Math.round(m / 60)} ساعة` : `من ${Math.round(m / 1440)} يوم`;
-    el.textContent = `📶 آخر شي وصل من موبايله: ${txt}`;
+    const m = Math.round((Date.now() - t) / 6e4), txt = m < 2 ? 'الآن' : m < 60 ? `منذ ${m} دقيقة` : m < 1440 ? `منذ ${Math.round(m / 60)} ساعة` : `منذ ${Math.round(m / 1440)} يوم`;
+    el.textContent = `📶 آخر ما وصل من جهازه: ${txt}`;
     el.classList.toggle('bad', m > 6 * 60);
   });
 }

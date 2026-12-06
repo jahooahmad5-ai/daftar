@@ -9,7 +9,7 @@ module.exports = [
     fn: async base => {
       const p = await page(base, { cloud: REP, ls: { daftar_rep_name: 'محمد' } });
       await p.waitForSelector('#installCard');
-      assert.match(await p.text('#installCard'), /نزّل نقطة البيع كتطبيق/);
+      assert.match(await p.text('#installCard'), /ثبّت نقطة البيع كتطبيق/);
       assert.match(await p.text('#installCard'), /تثبيت التطبيق|الشاشة الرئيسية/);
       // المتصفح بيسمح بالتثبيت ← بيطلع الزر، والكبسة بتفتح نافذة التثبيت
       await p.evaluate(() => {

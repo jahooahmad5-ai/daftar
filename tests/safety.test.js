@@ -13,7 +13,7 @@ module.exports = [
       const p = await page(base, { cloud: { ...REP, dirty: { 'invoices/x1': Date.now() - 2 * H } }, ls: { daftar_rep_name: 'محمد' }, cloudOpts: { failPush: true } });
       await p.evaluate(i => { db.invoices.push(i); }, inv);
       await p.evaluate(() => Cloud.sync()); await p.waitForTimeout(400);
-      assert.match(await p.text('#staleBar'), /في 1 فاتورة\/سند ما وصلوا للمدير من 2 ساعة/);
+      assert.match(await p.text('#staleBar'), /يوجد 1 فاتورة\/سند لم تصل إلى المدير منذ 2 ساعة/);
       // النت رجع ← انرفعت ← بيختفي
       await p.unroute(/supabase\.co/); await p.route(/supabase\.co/, r => r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }));
       await p.click('#staleBar [data-a=sync]'); await p.waitForTimeout(800);
@@ -39,7 +39,7 @@ module.exports = [
   {
     name: 'موبايل المدير: تحت صندوق المندوب «آخر شي وصل من موبايله» (أحمر إذا أكتر من 6 ساعات)',
     fn: async base => {
-      for (const [ago, re, red] of [[20 * 6e4, /آخر شي وصل من موبايله: من 20 دقيقة/, false], [9 * H, /من 9 ساعة/, true]]) {
+      for (const [ago, re, red] of [[20 * 6e4, /آخر ما وصل من جهازه: منذ 20 دقيقة/, false], [9 * H, /منذ 9 ساعة/, true]]) {
         const p = await page(base, { cloud: OWNER, cloudOpts: { requests: [{ user_id: 'u-rep', name: 'محمد', approved: true }], repSeen: new Date(Date.now() - ago).toISOString() } });
         await p.evaluate(() => { db.accounts.push({ id: 'repbox_1', code: '1113', name: 'صندوق المندوب: محمد', type: 'asset', parent: 'cashGroup', group: false, repBox: 'محمد' }); save(); });
         await p.evaluate(() => Cloud.sync(true)); await p.waitForTimeout(500); await p.evaluate(() => route());

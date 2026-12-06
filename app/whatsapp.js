@@ -56,25 +56,25 @@ function waSend(a, text, onSent, pic) {
     waPasteHelp(a, () => open(ph), pic.share);
   };
   const direct = waDirectFor(a);
-  if (direct) { go(direct, `📤 عم يفتح واتساب ${a.name} (+${direct})`); return; }
+  if (direct) { go(direct, `📤 جارٍ فتح واتساب ${a.name} (+${direct})`); return; }
   // شاشة تأكيد: لمين رح تنبعت، والرقم قابل للتعديل، أو اختيار المحادثة من واتساب نفسه
   const canPick = 'contacts' in navigator && 'ContactsManager' in window;
   modal('📤 إرسال على واتساب', `
     ${a ? `<p style="margin-top:0">إلى: <b>${esc(a.name)}</b></p>` : ''}
-    <label class="fld"><span>رقم الواتساب${a ? ' (بينحفظ مع الحساب)' : ''}</span>
+    <label class="fld"><span>رقم الواتساب${a ? ' (يُحفظ مع الحساب)' : ''}</span>
       <div style="display:flex;gap:6px"><input id="waPh" type="tel" inputmode="tel" dir="ltr" placeholder="09xxxxxxxx" value="${esc((a && a.phone) || '')}" style="flex:1">
       ${canPick ? '<button type="button" class="btn" id="waC" title="من جهات الاتصال">📇</button>' : ''}</div></label>
     <p class="muted" id="waHint" style="font-size:13px;margin:6px 0"></p>
-    ${a ? '<label class="wa-dir"><input type="checkbox" id="waDir" checked> 📌 المرات الجاية ابعت دغري على هالرقم (بلا هالشاشة)</label>' : ''}
-    ${pic ? '<p class="muted" style="font-size:13px">🖼 رح تنسخ الصورة وتنفتح محادثة الزبون — بتلصقها وبتبعت.</p>' : ''}
+    ${a ? '<label class="wa-dir"><input type="checkbox" id="waDir" checked> 📌 في المرات القادمة أرسل مباشرة إلى هذا الرقم (دون هذه الشاشة)</label>' : ''}
+    ${pic ? '<p class="muted" style="font-size:13px">🖼 ستُنسخ الصورة وتُفتح محادثة الزبون — الصقها ثم أرسل.</p>' : ''}
     <div class="rc-ways">
-      <button type="button" class="btn wa" id="waGo">✅ ابعت لهالرقم</button>
-      ${canPick && a && !(a && a.phone) ? '<button type="button" class="btn pri" id="waCGo">📇 اختار رقمه من جهات الاتصال وابعت</button>' : ''}
-      <button type="button" class="btn" id="waAny">${pic ? '📤 اختار المحادثة من قائمة المشاركة' : '💬 اختار المحادثة من واتساب'}</button>
+      <button type="button" class="btn wa" id="waGo">✅ أرسل إلى هذا الرقم</button>
+      ${canPick && a && !(a && a.phone) ? '<button type="button" class="btn pri" id="waCGo">📇 اختر رقمه من جهات الاتصال وأرسل</button>' : ''}
+      <button type="button" class="btn" id="waAny">${pic ? '📤 اختر المحادثة من قائمة المشاركة' : '💬 اختر المحادثة من واتساب'}</button>
     </div>
-    ${text ? `<details style="margin-top:10px"><summary class="muted" style="font-size:13px">شوف الرسالة</summary><pre style="white-space:pre-wrap;font:inherit;font-size:13px;background:#f7faf9;padding:8px;border-radius:8px">${esc(text)}</pre></details>` : ''}`);
+    ${text ? `<details style="margin-top:10px"><summary class="muted" style="font-size:13px">عرض الرسالة</summary><pre style="white-space:pre-wrap;font:inherit;font-size:13px;background:#f7faf9;padding:8px;border-radius:8px">${esc(text)}</pre></details>` : ''}`);
   const d = $('#dlg'), inp = $('#waPh', d), hint = $('#waHint', d);
-  const upd = () => { const p = waPhone(inp.value); hint.textContent = inp.value.trim() ? (p ? '✓ الرقم: +' + p : '⚠️ الرقم مو صحيح') : 'ما في رقم — فيك تختار المحادثة من واتساب'; };
+  const upd = () => { const p = waPhone(inp.value); hint.textContent = inp.value.trim() ? (p ? '✓ الرقم: +' + p : '⚠️ الرقم غير صحيح') : 'لا يوجد رقم — يمكنك اختيار المحادثة من واتساب'; };
   inp.oninput = upd; upd();
   const c = $('#waC', d);
   const pickC = async () => { try { const [r] = await navigator.contacts.select(['tel', 'name'], { multiple: false }); if (r && r.tel && r.tel[0]) { inp.value = r.tel[0]; upd(); return true; } } catch (e) { /* */ } return false; };
@@ -84,7 +84,7 @@ function waSend(a, text, onSent, pic) {
   if (cg) cg.onclick = async () => { if (await pickC()) $('#waGo', d).click(); };
   $('#waGo', d).onclick = () => {
     const ph = waPhone(inp.value);
-    if (!ph) { toast('الرقم مو صحيح', 1); inp.focus(); return; }
+    if (!ph) { toast('الرقم غير صحيح', 1); inp.focus(); return; }
     if (a && inp.value.trim() !== (a.phone || '')) { a.phone = inp.value.trim(); save(); }
     if (a) waSetDirect(a.id, $('#waDir', d) && $('#waDir', d).checked ? ph : 'ask');
     d.close(); go(ph);
@@ -109,25 +109,25 @@ function waAskSave(a, now) {
 function waAskDlg(a) {
   if (waDirectFor(a) || ($('#dlg') && $('#dlg').open)) return;
   const canPick = 'contacts' in navigator && 'ContactsManager' in window;
-  const f = modal('💾 احفظ رقم ' + a.name, `<p style="margin-top:0">بعتها لـ <b>${esc(a.name)}</b>؟ احفظ رقم الواتساب تبعه، والمرات الجاية <b>بتنفتح محادثته ذاتي</b> بلا ما تختارها.</p>
+  const f = modal('💾 احفظ رقم ' + a.name, `<p style="margin-top:0">هل أرسلتها إلى <b>${esc(a.name)}</b>؟ احفظ رقم واتساب الخاص به، وفي المرات القادمة <b>تُفتح محادثته تلقائياً</b> دون أن تختارها.</p>
     <div style="display:flex;gap:6px"><input id="waSvPh" type="tel" inputmode="tel" dir="ltr" placeholder="09xxxxxxxx" value="${esc(a.phone || '')}" style="flex:1">
       ${canPick ? '<button type="button" class="btn" id="waSvC" title="من جهات الاتصال">📇</button>' : ''}</div>
     <p class="muted" id="waSvHint" style="font-size:13px;margin:6px 0"></p>
     <div class="rc-ways">
-      <button type="button" class="btn wa" id="waSvOk">💾 احفظ — والإرسال بعدين ذاتي</button>
+      <button type="button" class="btn wa" id="waSvOk">💾 احفظ — ويصبح الإرسال تلقائياً</button>
       <button type="button" class="btn" id="waSvNo">لاحقاً</button>
     </div>`);
   const inp = $('#waSvPh', f), hint = $('#waSvHint', f);
-  const upd = () => { const p = waPhone(inp.value); hint.textContent = inp.value.trim() ? (p ? '✓ الرقم: +' + p : '⚠️ الرقم مو صحيح') : ''; };
+  const upd = () => { const p = waPhone(inp.value); hint.textContent = inp.value.trim() ? (p ? '✓ الرقم: +' + p : '⚠️ الرقم غير صحيح') : ''; };
   inp.oninput = upd; upd();
   const c = $('#waSvC', f);
   if (c) c.onclick = async () => { try { const [r] = await navigator.contacts.select(['tel', 'name'], { multiple: false }); if (r && r.tel && r.tel[0]) { inp.value = r.tel[0]; upd(); } } catch (e) { /* */ } };
   $('#waSvOk', f).onclick = () => {
     const ph = waPhone(inp.value);
-    if (!ph) { toast('الرقم مو صحيح', 1); inp.focus(); return; }
+    if (!ph) { toast('الرقم غير صحيح', 1); inp.focus(); return; }
     if (inp.value.trim() !== (a.phone || '')) { a.phone = inp.value.trim(); save(); }
     waSetDirect(a.id, ph);
-    $('#dlg').close(); toast(`✓ انحفظ — المرة الجاية بتنبعت لـ ${a.name} ذاتي`);
+    $('#dlg').close(); toast(`✓ تم الحفظ — في المرة القادمة تُرسل إلى ${a.name} تلقائياً`);
   };
   $('#waSvNo', f).onclick = () => $('#dlg').close();
 }
@@ -175,7 +175,7 @@ function waInvoiceText(inv) {
     const netB = r2(t.net * docRate(inv)), paidB = r2(paidBase(inv)), rest = r2(netB - paidB);
     const o = x => (oldOn() ? ` (بالقديم ${oldAmt(x)})` : '');
     s += `————————\nالدفعة: ${fmt(paidB)}${o(paidB)}\n` + (Math.abs(rest) < 0.01 ? '*الفاتورة مدفوعة كاملة*\n'
-      : `*${rest > 0 ? 'الباقي عليكم من هالفاتورة' : 'الباقي لكم (زيادة دفعة)'}: ${fmt(Math.abs(rest))} ${cur()}*${o(Math.abs(rest))}\n`);
+      : `*${rest > 0 ? 'الباقي عليكم من هذه الفاتورة' : 'الباقي لكم (زيادة دفعة)'}: ${fmt(Math.abs(rest))} ${cur()}*${o(Math.abs(rest))}\n`);
   }
   if (a && !isSeller()) {
     const B = window.Receipt ? Receipt.balances(inv) : null;

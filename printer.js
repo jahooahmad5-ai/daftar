@@ -122,7 +122,7 @@ const Receipt = (() => {
       const rest = r2(netB - paidB);
       if (inv.type === 'sale' && a && Math.abs(rest) >= 0.01) {
         ops.push({ k: 'hr' });
-        row(rest > 0 ? 'الباقي عليه من هالفاتورة' : 'الباقي إله (زيادة دفعة)', Math.abs(rest), { size: 26, bold: 1, box: 1 });
+        row(rest > 0 ? 'الباقي عليه من هذه الفاتورة' : 'الباقي له (زيادة دفعة)', Math.abs(rest), { size: 26, bold: 1, box: 1 });
       }
     }
     line();
@@ -404,7 +404,7 @@ const Receipt = (() => {
   function pill() {
     const el = document.getElementById('prnPill'); if (!el) return;
     const known = !!localStorage.getItem('daftar-printer');
-    el.textContent = ready() ? '🟢 الطابعة متصلة' : !navigator.bluetooth ? '' : !known ? '⚪ ما في طابعة محفوظة' : lastInfo === 'nogd' ? '🟡 بدها اختيار كل مرة (الإعداد ما اشتغل)' : lastInfo === 'gd0' ? '🟡 Chrome ما حفظ الإذن' : '⚪ الطابعة مو متصلة';
+    el.textContent = ready() ? '🟢 الطابعة متصلة' : !navigator.bluetooth ? '' : !known ? '⚪ لا توجد طابعة محفوظة' : lastInfo === 'nogd' ? '🟡 تحتاج إلى اختيار في كل مرة (لم يعمل الإعداد)' : lastInfo === 'gd0' ? '🟡 لم يحفظ Chrome الإذن' : '⚪ الطابعة غير متصلة';
   }
   async function connect(pick) {
     if (!pick && ready()) return ch;
@@ -505,33 +505,33 @@ const Receipt = (() => {
         <button type="button" class="btn" id="rcSys">🖨 طباعة أندرويد</button>
         <button type="button" class="btn" id="rcShare">📤 مشاركة كصورة</button>
         <button type="button" class="btn" id="rcPdf">📄 مشاركة PDF</button>
-        ${hasBT ? '<button type="button" class="btn" id="rcPick" style="font-size:13px">🔄 اختيار طابعة بلوتوث تانية</button>' : ''}
+        ${hasBT ? '<button type="button" class="btn" id="rcPick" style="font-size:13px">🔄 اختيار طابعة بلوتوث أخرى</button>' : ''}
       </div>
-      <p class="muted" id="rcMsg" style="margin:8px 0 0">أول مرة: نزّل تطبيق <b>RawBT</b> من Play Store، افتحه واختار طابعتك من الإعدادات، بعدها ارجع واضغط «طباعة عبر RawBT».</p>`);
+      <p class="muted" id="rcMsg" style="margin:8px 0 0">في المرة الأولى: ثبّت تطبيق <b>RawBT</b> من Play Store، وافتحه واختر طابعتك من الإعدادات، ثم عد واضغط «طباعة عبر RawBT».</p>`);
     const d = $('#dlg'), msg = $('#rcMsg', d);
     canvas.style.cssText = 'width:100%;max-width:320px;display:block;margin:auto;border:1px solid #ddd';
     $('.rc-prev', d).appendChild(canvas);
     const go = async pick => {
       const btns = $$('#rcBt,#rcPick', d); btns.forEach(b => (b.disabled = true));
       try {
-        msg.textContent = 'عم يتصل بالطابعة…';
+        msg.textContent = 'جارٍ الاتصال بالطابعة…';
         await connect(pick);
-        msg.textContent = 'عم يطبع… 0%';
-        await send(escpos(canvas), p => (msg.textContent = `عم يطبع… ${Math.round(p * 100)}%`));
-        msg.textContent = '✅ انطبع'; toast('✅ انطبع ' + docName(inv));
+        msg.textContent = 'جارٍ الطباعة… 0%';
+        await send(escpos(canvas), p => (msg.textContent = `جارٍ الطباعة… ${Math.round(p * 100)}%`));
+        msg.textContent = '✅ تمت الطباعة'; toast('✅ تمت طباعة ' + docName(inv));
         // بعد الطباعة منرجع لقائمة الفواتير
         setTimeout(() => { try { d.close(); } catch (e2) { /* */ } if (!isV) location.hash = '#/invoices'; }, 600);
       } catch (e) {
         if (e && e.name === 'NotFoundError') msg.textContent = 'ما اخترت طابعة.';
-        else { msg.textContent = '❌ ما زبطت الطباعة: ' + (e && e.message || e); ch = null; }
+        else { msg.textContent = '❌ تعذّرت الطباعة: ' + (e && e.message || e); ch = null; }
       }
       btns.forEach(b => (b.disabled = false));
     };
-    $('#rcRaw', d).onclick = () => { msg.textContent = 'عم يفتح RawBT… إذا ما انفتح، تأكد إنه منزّل.'; rawbt(canvas); };
+    $('#rcRaw', d).onclick = () => { msg.textContent = 'جارٍ فتح RawBT… إذا لم يُفتح، تأكد من أنه مثبّت.'; rawbt(canvas); };
     $('#rcSys', d).onclick = () => sysPrint(canvas);
     const bt = $('#rcBt', d); if (bt) bt.onclick = () => go(false);
     const pk = $('#rcPick', d); if (pk) pk.onclick = () => { dev = null; ch = null; go(true); };
-    $('#rcPdf', d).onclick = () => { try { shareFile(pdfBlob(canvas), `${isV ? 'سند' : 'فاتورة'}-${inv.no}.pdf`); } catch (e) { toast('ما زبط الـ PDF: ' + (e && e.message || e), 1); } };
+    $('#rcPdf', d).onclick = () => { try { shareFile(pdfBlob(canvas), `${isV ? 'سند' : 'فاتورة'}-${inv.no}.pdf`); } catch (e) { toast('تعذّر إنشاء ملف PDF: ' + (e && e.message || e), 1); } };
     $('#rcShare', d).onclick = () => canvas.toBlob(async blob => {
       const f = new File([blob], `${isV ? 'سند' : 'فاتورة'}-${inv.no}.png`, { type: 'image/png' });
       if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) {} }
@@ -540,22 +540,22 @@ const Receipt = (() => {
   }
   /* ---------- طباعة مباشرة مع الحفظ (بلوتوث من المتصفح) ---------- */
   async function printDirect(inv) {
-    if (!navigator.bluetooth) { toast('المتصفح ما بيدعم البلوتوث — اختار طريقة طباعة', 1); return open(inv); }
+    if (!navigator.bluetooth) { toast('المتصفح لا يدعم البلوتوث — اختر طريقة طباعة', 1); return open(inv); }
     try {
-      toast('🔵 عم يتصل بالطابعة…');
+      toast('🔵 جارٍ الاتصال بالطابعة…');
       const conn = connect(false); // لازم يبلّش فوراً مع الكبسة حتى يقبل المتصفح يفتح قائمة الطابعات
       conn.catch(() => {});
       await loadLogo();
       const canvas = make(inv);
       await conn;
-      await send(escpos(canvas), p => toast(`🖨 عم يطبع… ${Math.round(p * 100)}%`));
-      toast('✅ انطبع ' + docName(inv));
+      await send(escpos(canvas), p => toast(`🖨 جارٍ الطباعة… ${Math.round(p * 100)}%`));
+      toast('✅ تمت طباعة ' + docName(inv));
       if (!isVoucher(inv)) location.hash = '#/'; // بعد طباعة الفاتورة منرجع عالرئيسية
     } catch (e) {
       ch = null;
       const nm = isVoucher(inv) ? 'السند' : 'الفاتورة';
       if (e && e.name === 'NotFoundError') toast(`ما اخترت طابعة — ${nm} محفوظ${isVoucher(inv) ? '' : 'ة'}`, 1);
-      else { toast(`❌ ما زبطت الطباعة بالبلوتوث — ${nm} محفوظ${isVoucher(inv) ? '' : 'ة'}، جرّب طريقة تانية`, 1); open(inv); }
+      else { toast(`❌ تعذّرت الطباعة بالبلوتوث — ${nm} محفوظ${isVoucher(inv) ? '' : 'ة'}، جرّب طريقة أخرى`, 1); open(inv); }
     }
   }
   return { open, pdfBlob, printDirect, warm, pill, build: (inv, opt) => make(inv, opt), buildVoucher, picture, pdf: pdfDoc, escpos, loadLogo, balances, vBalances };

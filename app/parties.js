@@ -10,9 +10,9 @@ function partyForm(a, kind) {
     { k: 'address', l: 'العنوان' }, { k: 'code', l: 'الرمز' },
   ];
   if (!a) fl.push({ k: 'openBal', l: kind === 'c' ? 'رصيد افتتاحي (له علينا ← اكتب بالسالب)' : 'رصيد افتتاحي (لنا عليه ← اكتب بالسالب)', t: 'number', full: 1 });
-  fl.push({ k: 'aliases', l: 'أسماء تانية (متل ما بتحكيه أو بتكتبه — كل اسم بسطر)', t: 'textarea', full: 1 });
+  fl.push({ k: 'aliases', l: 'أسماء أخرى (كما تلفظه أو تكتبه — كل اسم في سطر)', t: 'textarea', full: 1 });
   fl.push({ k: 'notes', l: 'ملاحظات', t: 'textarea', full: 1 });
-  if (a) fl.splice(2, 0, { k: 'waDirect', l: '📲 واتساب', t: 'select', opts: [['1', 'ابعت دغري على رقمه'], ['0', 'اسألني كل مرة']] });
+  if (a) fl.splice(2, 0, { k: 'waDirect', l: '📲 واتساب', t: 'select', opts: [['1', 'أرسل مباشرة إلى رقمه'], ['0', 'اسألني كل مرة']] });
   const vals = a ? { ...a, aliases: (a.aliases || []).join('\n'), waDirect: waMap()[a.id] === 'ask' || (!waAutoOn() && !waDirectFor(a)) ? '0' : '1' } : { code: nextCode(acc(parent)) };
   if (!a) reserveNo('entry'); // لقيد الرصيد الافتتاحي (إذا انكتب)
   modal(a ? 'تعديل' : (kind === 'c' ? 'عميل جديد' : 'مورد جديد'), fields(fl, vals), {
@@ -77,7 +77,7 @@ V.parties = (id, q, view) => {
 // عمر الدين: الدفعات بتسدّ أقدم دين أول (FIFO)، فيلي بيضل هو الأحدث، وأقدم قطعة باقية منه هي «عمر الدين».
 const DAY_MS = 864e5;
 const daysSince = d => (d ? Math.max(0, Math.round((new Date(today()) - new Date(d)) / DAY_MS)) : null);
-const AGE_BUCKETS = [[0, 30, '٠–٣٠ يوم'], [31, 60, '٣١–٦٠ يوم'], [61, 90, '٦١–٩٠ يوم'], [91, Infinity, 'أكتر من ٩٠']];
+const AGE_BUCKETS = [[0, 30, '٠–٣٠ يوم'], [31, 60, '٣١–٦٠ يوم'], [61, 90, '٦١–٩٠ يوم'], [91, Infinity, 'أكثر من ٩٠']];
 function debtInfo(a, E) {
   const dr = [];
   let paid = 0, lastPay = '';
@@ -112,10 +112,10 @@ function waDebtText(d) {
 function debtSetup(a) {
   modal('📅 موعد السداد وسقف الدين — ' + a.name, fields([
     { k: 'promise', l: 'وعد يدفع بتاريخ', t: 'date' },
-    { k: 'limit', l: `سقف الدين (${cur()}) — فاضي يعني بلا سقف`, t: 'number' },
-    { k: 'promiseNote', l: 'ملاحظة (شو اتفقتو)', full: 1 },
+    { k: 'limit', l: `سقف الدين (${cur()}) — الحقل الفارغ يعني دون سقف`, t: 'number' },
+    { k: 'promiseNote', l: 'ملاحظة (ما تم الاتفاق عليه)', full: 1 },
   ], { promise: a.promise || '', limit: a.limit || '', promiseNote: a.promiseNote || '' }), {
-    extra: a.promise ? '<button type="button" class="btn" id="pClr">✔️ شيل الموعد</button>' : '',
+    extra: a.promise ? '<button type="button" class="btn" id="pClr">✔️ إلغاء الموعد</button>' : '',
     onSave: d => {
       const lim = r2(num(d.limit));
       if (lim < 0) { toast('السقف لازم يكون رقم موجب', 1); return false; }
@@ -128,11 +128,11 @@ function debtSetup(a) {
 // ➕ إضافة دين على زبون: «أعطيته مصاري» = سند دفع من الصندوق، «دين قديم» = قيد (الزبون مدين / رأس المال دائن)
 function addDebt(preAcc) {
   const custs = customers().filter(a => !isWalkin(a.id));
-  if (!custs.length) { toast('ما في زباين — ضيف زبون أول', 1); return go('#/parties?t=c'); }
+  if (!custs.length) { toast('لا يوجد زبائن — أضف زبوناً أولاً', 1); return go('#/parties?t=c'); }
   reserveNo('payment'); reserveNo('entry');
   const f = modal('➕ إضافة دين على زبون', fields([
     { k: 'acc', l: 'الزبون', t: 'select', opts: accOpts(custs, '— اختر الزبون —'), req: 1, full: 1 },
-    { k: 'kind', l: 'شو أصل الدين؟', t: 'select', opts: [['cash', '💵 أعطيته مصاري هلق (بتطلع من الصندوق)'], ['old', '📜 دين قديم / رصيد سابق (ما بيتأثر الصندوق)']], full: 1 },
+    { k: 'kind', l: 'ما أصل الدين؟', t: 'select', opts: [['cash', '💵 أعطيته مبلغاً الآن (يُخصم من الصندوق)'], ['old', '📜 دين قديم / رصيد سابق (لا يتأثر الصندوق)']], full: 1 },
     { k: 'amount', l: `المبلغ (${cur()})`, t: 'number', req: 1 },
     { k: 'date', l: 'التاريخ', t: 'date', req: 1 },
     { k: 'cashAcc', l: 'من الصندوق', t: 'select', opts: accOpts(cashAccounts()) },
@@ -152,7 +152,7 @@ function addDebt(preAcc) {
         if (!d.cashAcc) { toast('اختر الصندوق', 1); return false; }
         db.vouchers.push({ id: uid(), type: 'payment', ...newNo('payment'), created: Date.now(), date: d.date, amount, acc: a.id, cashAcc: d.cashAcc, note: note || 'دين (سلفة)', cur: 'base', rate: '' });
       }
-      save(); toast(`✅ انضاف ${fmt(amount)} ${cur()} على حساب ${a.name}`); route();
+      save(); toast(`✅ أُضيف ${fmt(amount)} ${cur()} على حساب ${a.name}`); route();
     },
   });
   const sel = $('[name=acc]', f); enhancePartySelect(sel);
@@ -163,7 +163,7 @@ function addDebt(preAcc) {
     $('[name=cashAcc]', f).closest('.fld').style.display = old ? 'none' : '';
     hOld.textContent = amt && oldOn() ? `بالقديم: ${oldAmt(amt)}` : '';
     $('#dEq', f).textContent = [
-      a ? `رصيده هلق: ${fmt(partyBal(a))} ← بعد الإضافة: ${fmt(r2(partyBal(a) + amt))} ${cur()}${oldOn() ? ` (بالقديم ${oldAmt(r2(partyBal(a) + amt))})` : ''}` : '',
+      a ? `رصيده الآن: ${fmt(partyBal(a))} ← بعد الإضافة: ${fmt(r2(partyBal(a) + amt))} ${cur()}${oldOn() ? ` (بالقديم ${oldAmt(r2(partyBal(a) + amt))})` : ''}` : '',
     ].filter(Boolean).join('\n');
   };
   f.oninput = f.onchange = upd; upd();
@@ -176,10 +176,10 @@ function discAllowedAcc() {
 }
 function settleDebt(id) {
   const a = acc(id), B = a ? r2(partyBal(a)) : 0;
-  if (!a || B <= 0) return toast('ما عليه شي — الحساب مسدّد', 1);
+  if (!a || B <= 0) return toast('لا يوجد عليه شيء — الحساب مسدّد', 1);
   reserveNo('receipt'); reserveNo('entry');
   const f = modal('✅ تصفية حساب ' + a.name, `<div class="settle-bal">عليه: <b>${fmt(B)} ${esc(cur())}</b>${oldOn() ? ` <small class="muted">(بالقديم ${oldAmt(B)})</small>` : ''}</div>` + fields([
-    { k: 'paid', l: `قديش دفع؟ (${cur()})`, t: 'number' },
+    { k: 'paid', l: `كم دفع؟ (${cur()})`, t: 'number' },
     { k: 'cashAcc', l: 'إلى الصندوق', t: 'select', opts: accOpts(cashAccounts()) },
     { k: 'date', l: 'التاريخ', t: 'date', req: 1 },
     { k: 'note', l: 'ملاحظة', full: 1 },
@@ -188,9 +188,9 @@ function settleDebt(id) {
     onSave: d => {
       const paid = r2(num(d.paid)), rest = r2(B - paid), note = (d.note || '').trim();
       if (paid < 0) { toast('المبلغ لازم يكون موجب', 1); return false; }
-      if (paid > B) { toast(`المبلغ أكبر من يلي عليه (${fmt(B)}) — للزيادة اعمل سند قبض عادي`, 1); return false; }
+      if (paid > B) { toast(`المبلغ أكبر مما عليه (${fmt(B)}) — للزيادة أنشئ سند قبض عادياً`, 1); return false; }
       if (paid > 0 && !d.cashAcc) { toast('اختر الصندوق', 1); return false; }
-      if (rest > 0 && !confirm(`رح تسامح ${a.name} بـ ${fmt(rest)} ${cur()} (بتنسجّل حسم ممنوح). متأكد؟`)) return false;
+      if (rest > 0 && !confirm(`ستسامح ${a.name} بمبلغ ${fmt(rest)} ${cur()} (يُسجَّل حسماً ممنوحاً). هل أنت متأكد؟`)) return false;
       if (paid > 0) db.vouchers.push({ id: uid(), type: 'receipt', ...newNo('receipt'), created: Date.now(), date: d.date, amount: paid, acc: a.id, cashAcc: d.cashAcc, note: 'تصفية حساب' + (note ? ' — ' + note : ''), cur: 'base', rate: '' });
       if (rest > 0) {
         const da = discAllowedAcc();
@@ -198,16 +198,16 @@ function settleDebt(id) {
           lines: [{ acc: da.id, dr: rest, cr: 0, note }, { acc: a.id, dr: 0, cr: rest, note }] });
       }
       a.promise = ''; a.promiseNote = '';
-      save(); toast(`✅ تسكّر حساب ${a.name}${rest > 0 ? ` (مسامح بـ ${fmt(rest)})` : ''}`); route();
+      save(); toast(`✅ أُغلق حساب ${a.name}${rest > 0 ? ` (مع مسامحة بمبلغ ${fmt(rest)})` : ''}`); route();
     },
   });
   const upd = () => {
     const paid = r2(num($('[name=paid]', f).value)), rest = r2(B - paid), info = $('#stInfo', f);
     $('[name=cashAcc]', f).closest('.fld').style.display = paid > 0 ? '' : 'none';
     info.className = 'settle-info ' + (paid > B ? 'bad' : rest > 0 ? 'warn' : 'ok');
-    info.textContent = paid > B ? `⚠️ أكبر من يلي عليه بـ ${fmt(r2(paid - B))}`
-      : rest > 0 ? `الباقي ${fmt(rest)} ${cur()} ← بتسامحه فيه (بينسجّل حسم ممنوح)، والحساب بيصير صفر`
-        : '✔️ دفع كل يلي عليه ← الحساب بيصير صفر';
+    info.textContent = paid > B ? `⚠️ أكبر مما عليه بمقدار ${fmt(r2(paid - B))}`
+      : rest > 0 ? `الباقي ${fmt(rest)} ${cur()} ← تسامحه به (يُسجَّل حسماً ممنوحاً)، ويصبح الحساب صفراً`
+        : '✔️ دفع كل ما عليه ← يصبح الحساب صفراً';
   };
   f.oninput = f.onchange = upd; upd();
 }
@@ -228,7 +228,7 @@ V.debts = (id, q, view) => {
   const got = r2(db.vouchers.filter(v => v.type === 'receipt' && v.date.startsWith(mo) && custIds.has(v.acc)).reduce((s, v) => s + num(v.amount) * docRate(v), 0));
   const C = esc(cur());
   const tab = (k, l, n) => `<a href="#/debts?f=${k}&s=${sort}" class="${f === k ? 'on' : ''}">${l} (${n})</a>`;
-  const ago = n => (n === 0 ? 'اليوم' : n === 1 ? 'مبارح' : `قبل ${n} يوم`);
+  const ago = n => (n === 0 ? 'اليوم' : n === 1 ? 'أمس' : `قبل ${n} يوم`);
   const cards = list.map(d => {
     const a = d.a, pct = d.limit ? Math.min(100, Math.round(d.bal / d.limit * 100)) : 0;
     const cls = d.age > 90 ? 'r' : d.age > 30 ? 'a' : 'g';
@@ -237,7 +237,7 @@ V.debts = (id, q, view) => {
         <div class="debt-amt">${fmt(d.bal)} <small>${C}</small>${oldOn() ? `<small class="muted">بالقديم ${oldAmt(d.bal)}</small>` : ''}</div></div>
       <div class="debt-tags">
         <span class="tag ${cls}">⏳ عمر الدين: ${d.age ? d.age + ' يوم' : 'من اليوم'}</span>
-        <span class="tag">${d.lastPay ? '💵 آخر دفعة ' + ago(daysSince(d.lastPay)) : '💵 ما دفع ولا مرة'}</span>
+        <span class="tag">${d.lastPay ? '💵 آخر دفعة ' + ago(daysSince(d.lastPay)) : '💵 لم يدفع أي مرة'}</span>
         ${d.promise ? `<span class="tag ${promiseDue(d) ? 'r' : 'p'}">📅 وعد يدفع ${d.promise === today() ? 'اليوم' : esc(d.promise) + (promiseDue(d) ? ' — فات الموعد' : '')}</span>` : ''}
         ${overLimit(d) ? `<span class="tag r">🚫 تجاوز السقف (${fmt(d.limit)})</span>` : ''}
       </div>
@@ -258,16 +258,16 @@ V.debts = (id, q, view) => {
     <div class="kpis k2">
       ${kpi('إجمالي الديون لنا', `${fmt(total)} <small>${C}</small>${kOld(total)}`, 'p')}
       ${kpi('عدد المديونين', all.length, 'g')}
-      ${kpi('متأخر أكتر من ٣٠ يوم', `${fmt(r2(ages[1] + ages[2] + ages[3]))} <small>${C}</small>`, 'r')}
-      ${kpi('مقبوض من الزباين هالشهر', `${fmt(got)} <small>${C}</small>${kOld(got)}`, 'g')}
+      ${kpi('متأخر أكثر من ٣٠ يوماً', `${fmt(r2(ages[1] + ages[2] + ages[3]))} <small>${C}</small>`, 'r')}
+      ${kpi('المقبوض من الزبائن هذا الشهر', `${fmt(got)} <small>${C}</small>${kOld(got)}`, 'g')}
     </div>
     ${total ? `<div class="card"><h3>أعمار الديون</h3><div class="age-bar">${ages.map((v, i) => (v ? `<i class="b${i}" style="flex:${v}"></i>` : '')).join('')}</div>
       <div class="age-leg">${ages.map((v, i) => `<span><i class="b${i}"></i>${AGE_BUCKETS[i][2]}: <b>${fmt(v)}</b> <small class="muted">${Math.round(v / total * 100)}٪</small></span>`).join('')}</div></div>` : ''}
     ${due && f !== 'due' ? `<a class="card ob-home" href="#/debts?f=due">📅 <b>${due} زبون</b> موعد دفعتهم اليوم أو فات ← <u>شوفهن</u></a>` : ''}
-    <div class="tabs">${tab('all', 'الكل', all.length)}${tab('30', 'أكتر من ٣٠ يوم', cnt(d => d.age > 30))}${tab('60', 'أكتر من ٦٠', cnt(d => d.age > 60))}${tab('90', 'أكتر من ٩٠', cnt(d => d.age > 90))}${tab('due', '📅 مواعيد', due)}${tab('limit', '🚫 تجاوز السقف', cnt(overLimit))}</div>
+    <div class="tabs">${tab('all', 'الكل', all.length)}${tab('30', 'أكثر من ٣٠ يوماً', cnt(d => d.age > 30))}${tab('60', 'أكثر من ٦٠', cnt(d => d.age > 60))}${tab('90', 'أكثر من ٩٠', cnt(d => d.age > 90))}${tab('due', '📅 مواعيد', due)}${tab('limit', '🚫 تجاوز السقف', cnt(overLimit))}</div>
     <div class="debt-tools"><input class="search" id="q" placeholder="🔎 بحث بالاسم أو الهاتف">
-      <select id="srt">${optsHtml([['amt', 'الأكبر مبلغاً'], ['old', 'الأقدم ديناً'], ['pay', 'الأطول بلا دفعة'], ['name', 'بالاسم']], sort)}</select></div>
-    <div class="debts">${cards || `<div class="card empty">${all.length ? 'ما في زباين بهالتصنيف' : '🎉 ما في ديون — كل الزباين مسدّدين'}</div>`}</div>`;
+      <select id="srt">${optsHtml([['amt', 'الأكبر مبلغاً'], ['old', 'الأقدم ديناً'], ['pay', 'الأطول دون دفعة'], ['name', 'بالاسم']], sort)}</select></div>
+    <div class="debts">${cards || `<div class="card empty">${all.length ? 'لا يوجد زبائن في هذا التصنيف' : '🎉 لا توجد ديون — كل الزبائن مسدّدون'}</div>`}</div>`;
   $('#q', view).oninput = e => { const s = normAr(e.target.value); $$('.debt', view).forEach(c => (c.style.display = c.dataset.name.includes(s) ? '' : 'none')); };
   $('#srt', view).onchange = e => go(`#/debts?f=${f}&s=${e.target.value}`);
   onAct(view, {

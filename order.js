@@ -92,7 +92,7 @@ const OrderPaste = (() => {
 
   function open({ sideSale, onDone }) {
     modal('📋 لصق طلبية', `
-      <p class="muted" style="margin-top:0">الصق نص الطلبية متل ما هو (من واتساب مثلاً). أول سطر اسم ${sideSale ? 'الزبون' : 'المورد'}، وكل سطر مادة مع «عدد…»، وسطر «دفعة…» للمبلغ المدفوع.</p>
+      <p class="muted" style="margin-top:0">الصق نص الطلبية كما هو (من واتساب مثلاً). أول سطر اسم ${sideSale ? 'الزبون' : 'المورد'}، وكل سطر مادة مع «عدد…»، وسطر «دفعة…» للمبلغ المدفوع.</p>
       <textarea id="opTxt" rows="8" style="width:100%;font:inherit" placeholder="ام عطا&#10;بسكوت5000. 12ق عدد4&#10;كرتون 5000 12ق عدد8&#10;دفعة 1500 مليون ونص"></textarea>
       <div class="acts" style="margin-top:8px"><button type="button" class="btn pri" id="opGo">🔎 قراءة الطلبية</button></div>
       <div id="opRes"></div>`);
@@ -115,7 +115,7 @@ const OrderPaste = (() => {
       res.innerHTML = `
         <label class="fld" style="margin-top:10px"><span>${sideSale ? 'الزبون' : 'المورد'}${nameLine ? ` (مكتوب: «${esc(nameLine.text)}»)` : ''}</span>
           <select id="opParty">${optsHtml(pOpts, party ? party.id : (nameLine && !isSeller() ? '__new' : ''))}</select></label>
-        <p style="margin:10px 0 4px"><b>المواد:</b> لقيت ${found} من ${lines.length}. ${found < lines.length ? '<span class="bad">الأسطر الحمرا اختار مادتها بإيدك.</span>' : ''} ${lines.some(l => l.m.it && !l.m.sure) ? '<span class="muted">الأسطر الصفرا تأكد منها.</span>' : ''}<br><small class="muted">أي مادة بتختارها بإيدك، البرنامج بيتذكر هالتسمية للمرة الجاية.</small></p>
+        <p style="margin:10px 0 4px"><b>المواد:</b> عُثر على ${found} من ${lines.length}. ${found < lines.length ? '<span class="bad">الأسطر الحمراء: اختر مادتها يدوياً.</span>' : ''} ${lines.some(l => l.m.it && !l.m.sure) ? '<span class="muted">الأسطر الصفراء: تأكد منها.</span>' : ''}<br><small class="muted">أي مادة تختارها يدوياً يتذكّر البرنامج تسميتها للمرة القادمة.</small></p>
         <div class="op-list">${lines.map((l, i) => `
           <div class="op-row ${!l.m.it ? 'bad-row' : !l.m.sure ? 'warn-row' : ''}">
             <div class="op-raw">${esc(l.raw)}${l.m.learned ? ' <small class="pos">✓ محفوظة</small>' : ''}</div>
@@ -131,7 +131,7 @@ const OrderPaste = (() => {
               <option value="new" ${!(oldOn() && payAmt >= 100000) ? 'selected' : ''}>ليرة جديدة</option></select></label>
           </div><div class="muted" id="opPayEq"></div></div>` : ''}
         <div class="acts" style="margin-top:12px"><button type="button" class="btn pri" id="opOk">✅ أضف للفاتورة</button></div>`;
-      const payEq = () => { const e = $('#opPayEq', res); if (!e) return; const a = num($('#opPay', res).value), b = $('#opPayCur', res).value === 'old' ? a / oldF() : a; e.textContent = `بينكتب سند ${sideSale ? 'قبض' : 'دفع'} بقيمة ${fmt(b)} ${cur()}${oldOn() ? ` (بالقديم ${oldAmt(b)})` : ''} لما تحفظ الفاتورة.`; };
+      const payEq = () => { const e = $('#opPayEq', res); if (!e) return; const a = num($('#opPay', res).value), b = $('#opPayCur', res).value === 'old' ? a / oldF() : a; e.textContent = `سيُسجَّل سند ${sideSale ? 'قبض' : 'دفع'} بقيمة ${fmt(b)} ${cur()}${oldOn() ? ` (بالقديم ${oldAmt(b)})` : ''} عند حفظ الفاتورة.`; };
       if (pays.length) { $('#opPay', res).oninput = payEq; $('#opPayCur', res).onchange = payEq; payEq(); }
       $$('[data-op]', res).forEach(s => (s.onchange = () => { const row = s.closest('.op-row'); row.classList.remove('warn-row'); row.classList.toggle('bad-row', !s.value); }));
       $('#opOk', res).onclick = () => {

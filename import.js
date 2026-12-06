@@ -127,7 +127,7 @@ const ItemImport = (() => {
     $('#impT', d).onclick = () => dl(tpl.name, tpl.rows);
     $('#impF', d).onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
-      body.innerHTML = '<p class="muted">عم يقرأ الملف…</p>';
+      body.innerHTML = '<p class="muted">جارٍ قراءة الملف…</p>';
       let rows;
       try { rows = await readFile(f); } catch (err) { body.innerHTML = `<p class="bad">❌ ${esc(err.message || 'الملف غير صالح')}</p>`; return; }
       if (!rows.length) { body.innerHTML = '<p class="bad">الملف فاضي</p>'; return; }
@@ -141,7 +141,7 @@ const ItemImport = (() => {
         <div class="grid2">${fields.map(fl => `<label class="fld"><span>${fl.l}${fl.req ? ' *' : ''}</span><select data-map="${fl.k}">${optsHtml(colOpts, map0(g.map[fl.k]))}</select></label>`).join('')}</div>
         ${extra()}
         <label class="fld" style="margin-top:8px"><span>إذا كان موجود من قبل (نفس الرمز أو الاسم)</span>
-          <select id="impMode"><option value="update">حدّث بياناته</option><option value="skip">اتركه متل ما هو</option></select></label>
+          <select id="impMode"><option value="update">حدّث بياناته</option><option value="skip">اتركه كما هو</option></select></label>
         <div class="tbl" style="margin-top:10px">${table(hdr.map(c => esc(String(c))), sample.map(r => `<tr>${hdr.map((_, j) => `<td>${esc(String(r[j] ?? ''))}</td>`).join('')}</tr>`).join(''))}</div>
         <div class="acts" style="margin-top:12px"><button type="button" class="btn pri" id="impGo">✅ استيراد</button></div>`;
       $('#impGo', d).onclick = () => {
@@ -151,7 +151,7 @@ const ItemImport = (() => {
         const opts = Object.fromEntries($$('[data-opt]', body).map(x => [x.dataset.opt, x.value]));
         const msg = exec(rows, hr, map, $('#impMode', body).value, opts);
         save();
-        body.innerHTML = `<div class="card" style="background:var(--green-soft)"><b>✅ خلص الاستيراد</b><br>${msg}</div>`;
+        body.innerHTML = `<div class="card" style="background:var(--green-soft)"><b>✅ اكتمل الاستيراد</b><br>${msg}</div>`;
         route();
       };
     };
@@ -160,13 +160,13 @@ const ItemImport = (() => {
   function open() {
     wizard({
       title: '📥 استيراد المواد من Excel',
-      intro: 'اختار ملف Excel (‎.xlsx / .xls) أو CSV فيه المواد. لازم يكون فيه عمود لاسم المادة على الأقل، والباقي اختياري.',
+      intro: 'اختر ملف Excel (‎.xlsx / .xls) أو CSV يحتوي على المواد. يجب أن يحتوي على عمود لاسم المادة على الأقل، والباقي اختياري.',
       fields: FIELDS,
       tpl: { name: 'نموذج-استيراد-المواد.csv', rows: [['رمز المادة', 'اسم المادة', 'الباركود', 'الوحدة', 'المجموعة', 'المجموعة الفرعية', 'سعر الشراء', 'سعر المبيع', 'سعر المستهلك', 'الكمية'], ['001', 'شامبو ديلوكس 400 مل', '6281000000017', 'قطعة', 'ديلوكس', 'شامبو', '20', '25', '30', '48']] },
       exec: (rows, hr, map, mode) => {
         const r = run(rows, hr, map, mode);
         toast(`تم استيراد ${r.add + r.upd} مادة`);
-        return `مواد جديدة: <b>${r.add}</b> — تحدّثت: <b>${r.upd}</b>${r.skip ? ` — تُركت: <b>${r.skip}</b>` : ''}${r.groups ? ` — مجموعات جديدة: <b>${r.groups}</b>` : ''}${r.bad ? `<br><small class="muted">${r.bad} سطر بلا اسم تجاهلناهن</small>` : ''}`;
+        return `مواد جديدة: <b>${r.add}</b> — تحدّثت: <b>${r.upd}</b>${r.skip ? ` — تُركت: <b>${r.skip}</b>` : ''}${r.groups ? ` — مجموعات جديدة: <b>${r.groups}</b>` : ''}${r.bad ? `<br><small class="muted">${r.bad} سطر دون اسم تم تجاهلها</small>` : ''}`;
       },
     });
   }
@@ -229,18 +229,18 @@ const ItemImport = (() => {
   function openParties(kind) {
     wizard({
       title: '📥 استيراد ' + (kind === 's' ? 'الموردين' : 'العملاء') + ' من Excel',
-      intro: 'ملف Excel أو CSV فيه الأسماء، ومع كل اسم (اختياري) الهاتف والرصيد. الرصيد بينكتب كرصيد افتتاحي بتاريخ بداية الفترة.',
+      intro: 'ملف Excel أو CSV فيه الأسماء، ومع كل اسم (اختياري) الهاتف والرصيد. يُسجَّل الرصيد رصيداً افتتاحياً بتاريخ بداية الفترة.',
       fields: PFIELDS,
       tpl: { name: 'نموذج-استيراد-الحسابات.csv', rows: [['الرمز', 'الاسم', 'الهاتف', 'العنوان', 'الرصيد'], ['', 'أبو محمد الحلبي', '0991234567', 'دمشق', '150000'], ['', 'محل الأمانة', '0944111222', '', '-20000']] },
       extra: () => `<div class="grid2" style="margin-top:8px">
         <label class="fld"><span>الحسابات هي</span><select data-opt="kind"><option value="c" ${kind !== 's' ? 'selected' : ''}>عملاء (زبائن)</option><option value="s" ${kind === 's' ? 'selected' : ''}>موردين</option></select></label>
         <label class="fld"><span>معنى الرصيد الموجب (إذا عمود رصيد واحد)</span><select data-opt="flip">
-          <option value="0">${kind === 's' ? 'موجب = إله علينا (دائن)' : 'موجب = عليه إلنا (مدين)'}</option>
-          <option value="1">${kind === 's' ? 'موجب = عليه إلنا (مدين)' : 'موجب = إله علينا (دائن)'}</option></select></label></div>`,
+          <option value="0">${kind === 's' ? 'موجب = له علينا (دائن)' : 'موجب = عليه لنا (مدين)'}</option>
+          <option value="1">${kind === 's' ? 'موجب = عليه لنا (مدين)' : 'موجب = له علينا (دائن)'}</option></select></label></div>`,
       exec: (rows, hr, map, mode, opts) => {
         const r = runParties(rows, hr, map, mode, opts);
         toast(`تم استيراد ${r.c + r.s + r.upd} حساب`);
-        return `عملاء جدد: <b>${r.c}</b> — موردين جدد: <b>${r.s}</b> — تحدّثوا: <b>${r.upd}</b>${r.skip ? ` — تُركوا: <b>${r.skip}</b>` : ''}<br>أرصدة افتتاحية انكتبت: <b>${r.bal}</b>${r.bad ? `<br><small class="muted">${r.bad} سطر بلا اسم أو سطر مجموع تجاهلناهن</small>` : ''}`;
+        return `عملاء جدد: <b>${r.c}</b> — موردون جدد: <b>${r.s}</b> — تحدّثوا: <b>${r.upd}</b>${r.skip ? ` — تُركوا: <b>${r.skip}</b>` : ''}<br>أرصدة افتتاحية سُجّلت: <b>${r.bal}</b>${r.bad ? `<br><small class="muted">${r.bad} سطر دون اسم أو سطر مجموع تم تجاهلها</small>` : ''}`;
       },
     });
   }

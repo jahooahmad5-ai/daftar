@@ -25,7 +25,7 @@ function backupData() {
   const items = [...db.items].sort(byCode).map(it => ({ 'الرمز': it.code || '', 'اسم المادة': it.name, 'الباركود': it.barcode || '', 'الوحدة': it.unit || '', 'المجموعة': it.group || '', 'سعر الشراء': num(it.buyPrice), 'سعر المبيع': num(it.sellPrice), 'سعر المستهلك': num(it.consumerPrice), 'الكمية الحالية': r2(st[it.id]?.qty || 0) }));
   const invs = [...db.invoices].sort((a, b) => (a.date < b.date ? 1 : -1)).map(i => ({ 'النوع': INV_TYPES[i.type] || i.type, 'الرقم': i.no, 'التاريخ': i.date, 'الطرف': i.party ? accName(i.party) : '', 'الدفع': i.pay === 'cash' ? 'نقدي' : 'آجل', 'الصافي': invTotals(i).net, 'عدد المواد': i.lines.length, 'ملاحظة': i.note || '' }));
   const lines = []; db.invoices.forEach(i => i.lines.forEach(l => lines.push({ 'التاريخ': i.date, 'النوع': INV_TYPES[i.type] || i.type, 'رقم الفاتورة': i.no, 'الطرف': i.party ? accName(i.party) : '', 'المادة': lineName(l, db.items.find(x => x.id === l.item)), 'الكمية': num(l.qty), 'السعر': num(l.price), 'المجموع': r2(num(l.qty) * num(l.price)) })));
-  return { 'الزباين': partyRows(customers()), 'الموردين': partyRows(suppliers()), 'المواد': items, 'الفواتير': invs, 'تفاصيل الفواتير': lines };
+  return { 'الزبائن': partyRows(customers()), 'الموردين': partyRows(suppliers()), 'المواد': items, 'الفواتير': invs, 'تفاصيل الفواتير': lines };
 }
 // مسح كل بيانات الشركة من هالموبايل (المندوب الموقوف، أو «خروج ومسح»)
 // keepPos: موبايل نقطة بيع منخلّيه نقطة بيع (بيقدر يبعت طلب تفعيل من جديد) بس بلا بيانات
@@ -72,15 +72,15 @@ async function autoBackupList() {
 }
 async function autoBackupCard(el) {
   if (!el) return;
-  if (!bkOk()) { el.innerHTML = window.Store && !Store.info().idb ? '<p class="muted">النسخ الأوتوماتيكية بتحتاج تخزين IndexedDB، وهالموبايل ما بيدعمه.</p>' : ''; return; }
+  if (!bkOk()) { el.innerHTML = window.Store && !Store.info().idb ? '<p class="muted">النسخ التلقائية تحتاج إلى تخزين IndexedDB، وهذا الجهاز لا يدعمه.</p>' : ''; return; }
   const list = await autoBackupList(); if (!el.isConnected) return;
   const row = b => {
     const t = new Date(b.at), when = b.k === 'bak:pre' ? '↩️ قبل آخر رجوع' : '📅 ' + b.k.slice(4) + ' ' + t.toTimeString().slice(0, 5);
     return `<div class="bk-row"><div><b>${when}</b><br><small class="muted">${b.inv} فاتورة، ${b.vch} سند، ${b.items} مادة — ${mbTxt(b.size)}</small></div>
       <div class="acts"><button class="btn" data-bk="back" data-k="${b.k}">↩️ رجوع</button><button class="btn" data-bk="dl" data-k="${b.k}">⬇️</button></div></div>`;
   };
-  el.innerHTML = `<p style="margin-top:12px"><b>🗓 النسخ الأوتوماتيكية على هالموبايل</b> <small class="muted">(نسخة كل يوم، آخر ${AUTO_DAYS} أيام)</small></p>` +
-    (list.length ? list.map(row).join('') : '<p class="muted">لسا ما في — أول نسخة بتنعمل هلق.</p>');
+  el.innerHTML = `<p style="margin-top:12px"><b>🗓 النسخ التلقائية على هذا الجهاز</b> <small class="muted">(نسخة كل يوم، آخر ${AUTO_DAYS} أيام)</small></p>` +
+    (list.length ? list.map(row).join('') : '<p class="muted">لا توجد بعد — تُنشأ أول نسخة الآن.</p>');
   el.onclick = async e => {
     const b = e.target.closest('[data-bk]'); if (!b) return;
     const it = list.find(x => x.k === b.dataset.k); if (!it) return;
@@ -89,15 +89,15 @@ async function autoBackupCard(el) {
       const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000);
       return;
     }
-    const label = it.k === 'bak:pre' ? 'الحالة يلي كانت قبل آخر رجوع' : 'يوم ' + it.k.slice(4);
-    if (!confirm(`رح يرجع كل شي متل ما كان ${label}:\n${it.inv} فاتورة، ${it.vch} سند، ${it.items} مادة.\n\nأي شي انعمل بعدها رح ينمسح — كمان من السحابة وموبايلات المندوبين.\n(الحالة الحالية بتنحفظ أول، وفيك ترجعلها)\n\nمتابعة؟`)) return;
+    const label = it.k === 'bak:pre' ? 'الحالة التي كانت قبل آخر استرجاع' : 'يوم ' + it.k.slice(4);
+    if (!confirm(`سيعود كل شيء كما كان ${label}:\n${it.inv} فاتورة، ${it.vch} سند، ${it.items} مادة.\n\nسيُحذف كل ما أُنشئ بعدها — من السحابة وأجهزة المندوبين أيضاً.\n(تُحفظ الحالة الحالية أولاً، ويمكنك العودة إليها)\n\nمتابعة؟`)) return;
     b.disabled = true;
     try {
       if (it.k !== 'bak:pre') await Store.put('bak:pre', JSON.stringify({ at: Date.now(), db }));
       const d = JSON.parse(it.raw).db, sd = seed();
       db = { ...sd, ...d, settings: { ...sd.settings, ...d.settings } }; save();
       toast('✓ رجعت البيانات ل' + label); go('#/');
-    } catch (err) { toast('ما زبط الرجوع: ' + (err && err.message || err), 1); b.disabled = false; }
+    } catch (err) { toast('تعذّر الاسترجاع: ' + (err && err.message || err), 1); b.disabled = false; }
   };
 }
 /* ---- النسخ اليومية على السحابة: بتضل إذا ضاع الموبايل، وبترجعلها من أي جهاز ---- */
@@ -106,8 +106,8 @@ async function cloudBackupCard(el) {
   const ci = Cloud.info();
   if (ci.member) { el.innerHTML = ''; return; }
   const title = `<p style="margin-top:12px"><b>☁️ النسخ اليومية على السحابة</b> <small class="muted">(نسخة كل يوم، آخر 30 يوم — بتضل حتى لو ضاع الموبايل)</small></p>`;
-  if (!ci.owner) { el.innerHTML = title + '<p class="muted">⚠️ هالنسخ بتشتغل بس لما تفعّل <b>المزامنة السحابية</b> (فوق). بلاها، إذا ضاع الموبايل أو انمسح المتصفح بتروح البيانات وكل النسخ يلي عليه.</p>'; return; }
-  el.innerHTML = title + '<p class="muted">عم يحمّل…</p>';
+  if (!ci.owner) { el.innerHTML = title + '<p class="muted">⚠️ تعمل هذه النسخ فقط عند تفعيل <b>المزامنة السحابية</b> (في الأعلى). بدونها، إذا فُقد الجهاز أو مُسح المتصفح تضيع البيانات وكل النسخ التي عليه.</p>'; return; }
+  el.innerHTML = title + '<p class="muted">جارٍ التحميل…</p>';
   let list = [], err = '';
   try { list = await Cloud.backupList(); } catch (e) { err = e.message; }
   if (!el.isConnected) return;
@@ -118,17 +118,17 @@ async function cloudBackupCard(el) {
       <div class="acts"><button class="btn" data-cb="back" data-d="${esc(b.day)}">↩️ رجوع</button><button class="btn" data-cb="dl" data-d="${esc(b.day)}">⬇️</button></div></div>`;
   };
   el.innerHTML = title +
-    (tblMissing ? '<p class="muted">⚠️ قاعدة البيانات بدها تحديث: افتح Supabase ← SQL Editor ← الصق ملف <b>supabase.sql</b> كامل ← Run (مرة وحدة).</p>'
+    (tblMissing ? '<p class="muted">⚠️ قاعدة البيانات بحاجة إلى تحديث: افتح Supabase ← SQL Editor ← الصق ملف <b>supabase.sql</b> كاملاً ← Run (مرة واحدة).</p>'
       : err ? `<p class="muted">⚠️ ما قدرنا نجيب النسخ: ${esc(err)}</p>`
-      : list.length ? list.map(row).join('') : '<p class="muted">لسا ما في — أول نسخة بتنعمل مع المزامنة الجاية.</p>') +
-    '<div class="acts"><button class="btn" data-cb="now">☁️ نسخة هلق</button></div>';
+      : list.length ? list.map(row).join('') : '<p class="muted">لا توجد بعد — تُنشأ أول نسخة مع المزامنة القادمة.</p>') +
+    '<div class="acts"><button class="btn" data-cb="now">☁️ نسخة الآن</button></div>';
   el.onclick = async e => {
     const b = e.target.closest('[data-cb]'); if (!b) return;
     const day = b.dataset.d;
     if (b.dataset.cb === 'now') {
       b.disabled = true;
       try { await Cloud.cloudBackup(true); toast('✓ انحفظت نسخة على السحابة'); cloudBackupCard(el); }
-      catch (err2) { toast('ما زبطت النسخة: ' + err2.message, 1); b.disabled = false; }
+      catch (err2) { toast('تعذّر إنشاء النسخة: ' + err2.message, 1); b.disabled = false; }
       return;
     }
     b.disabled = true;
@@ -141,7 +141,7 @@ async function cloudBackupCard(el) {
       return;
     }
     if (!Array.isArray(d.accounts) || !Array.isArray(d.invoices)) return toast('النسخة تالفة', 1);
-    if (!confirm(`رح يرجع كل شي متل ما كان يوم ${day}:\n${(d.invoices || []).length} فاتورة، ${(d.vouchers || []).length} سند، ${(d.items || []).length} مادة.\n\nأي شي انعمل بعدها رح ينمسح — كمان من السحابة وموبايلات المندوبين.\n(الحالة الحالية بتنحفظ أول، وفيك ترجعلها من «قبل آخر رجوع»)\n\nمتابعة؟`)) return;
+    if (!confirm(`سيعود كل شيء كما كان يوم ${day}:\n${(d.invoices || []).length} فاتورة، ${(d.vouchers || []).length} سند، ${(d.items || []).length} مادة.\n\nسيُحذف كل ما أُنشئ بعدها — من السحابة وأجهزة المندوبين أيضاً.\n(تُحفظ الحالة الحالية أولاً، ويمكنك العودة إليها من «قبل آخر استرجاع»)\n\nمتابعة؟`)) return;
     await snapshotPre();
     const sd = seed(); db = { ...sd, ...d, settings: { ...sd.settings, ...d.settings } }; save();
     toast('✓ رجعت البيانات ليوم ' + day); go('#/');
@@ -167,7 +167,7 @@ function backupShare() {
       out.push(new File([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], `النور-${stamp}.xlsx`));
     } catch (e) { out.push(...csvs); }
     out.forEach((f, k) => setTimeout(() => { const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000); }, k * 500));
-    done('✓ نزلت ملفات النسخة الاحتياطية بالتنزيلات — ارفعها عالدرايف');
+    done('✓ نُزّلت ملفات النسخة الاحتياطية في مجلد التنزيلات — ارفعها إلى درايف');
   };
   // المشاركة لازم تبلّش فوراً بعد الكبسة (بلا انتظار) وإلا كروم بيرفض
   if (navigator.share && navigator.canShare && navigator.canShare({ files })) {
