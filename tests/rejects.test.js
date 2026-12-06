@@ -17,7 +17,7 @@ module.exports = [
       assert.strictEqual(p.cloud.rejSent.length, 1, 'التعديل المرفوض لازم يوصل لجدول المدير');
       const r = p.cloud.rejSent[0];
       assert.deepStrictEqual([r.company_id, r.kind, r.rec_id, r.rep, r.data.lines[0].qty], ['c1', 'invoices', 'inv1', 'محمد', 5]);
-      assert.match(await p.text('#toast'), /بعتنا تعديلك للمدير/);
+      assert.match(await p.text('#toast'), /أُرسل تعديلك إلى المدير/);
       assert.strictEqual(await p.evaluate(() => (JSON.parse(localStorage.getItem('daftar-cloud-v1')).rejQ || []).length), 0, 'بعد ما انبعت ما لازم يضل بالدور');
       assert.deepStrictEqual(p.errors, []);
     },
@@ -45,7 +45,7 @@ module.exports = [
       const t = await p.text();
       assert.match(t, /فاتورة مبيع رقم 12/); assert.match(t, /مندوب: محمد/);
       assert.match(t, /بسكوت 2 × 1,000 5 × 1,000/, 'لازم تبيّن الكمية القديمة والجديدة');
-      assert.match(t, /شاي — \(مو موجودة\) 1 × 500/);
+      assert.match(t, /شاي — \(غير موجودة\) 1 × 500/);
       assert.match(t, /الحسم 0 100/);
       assert.match(t, /المجموع 2,000 ل\.س 5,400 ل\.س/);
       assert.strictEqual(await p.locator('#rejBar').count(), 0, 'الشريط بيختفي بصفحة التعديلات');
@@ -53,7 +53,7 @@ module.exports = [
       const d = await p.evaluate(() => db.invoices.find(i => i.id === 'inv1'));
       assert.deepStrictEqual(d.lines.map(l => l.qty), [5, 1]); assert.strictEqual(d.discount, 100);
       assert.deepStrictEqual(p.cloud.rejDeleted, [7]);
-      assert.match(await p.text(), /ما في شي بانتظارك/);
+      assert.match(await p.text(), /لا يوجد شيء بانتظارك/);
       await p.evaluate(() => Cloud.sync(true)); await p.waitForTimeout(400);
       assert.ok(p.cloud.pushed.some(r => r.id === 'inv1' && r.data.lines[0].qty === 5), 'تعديل المندوب المعتمد لازم يرتفع للسحابة');
       assert.deepStrictEqual(p.errors, []);
@@ -81,7 +81,7 @@ module.exports = [
       await p.evaluate(([i, f]) => { new Function(f)(); db.invoices.push(i); save(); }, [inv([{ item: 'it1', qty: 2, price: 1000 }]), `(${ITEMS})()`]);
       await p.evaluate(() => Cloud.sync(true)); await p.waitForTimeout(500);
       await p.go('#/rejects');
-      assert.match(await p.text(), /المندوب حاول يحذف/);
+      assert.match(await p.text(), /حاول المندوب حذف/);
       await p.click('[data-act=ok]'); await p.waitForTimeout(400);
       assert.strictEqual(await p.evaluate(() => db.invoices.some(i => i.id === 'inv1')), false);
       assert.deepStrictEqual(p.errors, []);
@@ -112,7 +112,7 @@ module.exports = [
       await p.evaluate(() => Cloud.sync(true)); await p.waitForTimeout(400);
       assert.strictEqual(await p.locator('#rejBar').count(), 0);
       await p.go('#/rejects');
-      assert.match(await p.text(), /ما في شي بانتظارك/);
+      assert.match(await p.text(), /لا يوجد شيء بانتظارك/);
       assert.deepStrictEqual(p.errors, []);
     },
   },

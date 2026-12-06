@@ -75,9 +75,9 @@ module.exports = [
       });
       await p.waitForTimeout(400);
       await p.click('#posReqBar [data-a=coll]'); await p.waitForTimeout(200);
-      assert.match(await p.text('#dlg'), /موبايله ما بيوصله غيرهن/);
+      assert.match(await p.text('#dlg'), /لا يصل إلى جهازه غيرهم/);
       await p.check('#dlg input[value=cA]'); await p.check('#dlg input[value=cC]');
-      assert.match(await p.text('#dlg'), /مختار: 2 زبون/);
+      assert.match(await p.text('#dlg'), /المحدد: 2 زبون/);
       await p.click('#dlg button.pri'); await p.waitForTimeout(400);
       assert.deepStrictEqual(p.cloud.collApproved.map(x => [x.p_user, x.p_accounts]), [['u-salim', ['cA', 'cC']]]);
       assert.ok(await p.evaluate(() => db.accounts.some(a => a.repBox === 'سليم')), 'انعمل صندوق لسليم');

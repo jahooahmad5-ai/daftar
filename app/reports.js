@@ -9,7 +9,7 @@ function custProfit(from, to) {
   for (const m of engine().moves) {
     if ((m.kind !== 'sale' && m.kind !== 'saleReturn') || m.date < from || m.date > to) continue;
     const a = acc(m.party), id = a && !isWalkin(a.id) ? a.id : '_cash';
-    const c = agg[id] || (agg[id] = { id, acc: id !== '_cash', name: id !== '_cash' ? a.name : 'زباين نقدي', val: 0, cost: 0, qty: 0, refs: new Set() });
+    const c = agg[id] || (agg[id] = { id, acc: id !== '_cash', name: id !== '_cash' ? a.name : 'زبائن نقديون', val: 0, cost: 0, qty: 0, refs: new Set() });
     const sg = m.kind === 'sale' ? 1 : -1;
     c.val += sg * m.val; c.cost += sg * m.cost; c.qty += sg * (m.out || m.in);
     if (m.kind === 'sale') c.refs.add(m.ref);
@@ -64,16 +64,16 @@ function dayProfit(from, to = from) {
   };
 }
 const REPORTS = {
-  dayprofit: { t: 'الأرباح اليومية', d: 'ربح كل يوم بالضبط: المبيعات ناقص الكلفة ناقص المصاريف — والمواد يلي انباعت بلا شراء بتنحسب بسعر شرائها' },
+  dayprofit: { t: 'الأرباح اليومية', d: 'ربح كل يوم بدقة: المبيعات مطروحاً منها الكلفة والمصاريف — والمواد التي بيعت دون شراء تُحسب بسعر شرائها' },
   statement: { t: 'كشف حساب', d: 'حركة أي حساب أو عميل أو مورد مع الرصيد التراكمي' },
   trial: { t: 'ميزان المراجعة', d: 'مجاميع وأرصدة كل الحسابات خلال فترة' },
   income: { t: 'قائمة الدخل (الأرباح والخسائر)', d: 'الإيرادات والمصاريف وصافي الربح' },
   balance: { t: 'الميزانية العمومية', d: 'الأصول والخصوم وحقوق الملكية بتاريخ معيّن' },
   stock: { t: 'جرد المستودع', d: 'الكميات الحالية وقيمتها بالكلفة وبسعر المبيع' },
   itemcard: { t: 'بطاقة مادة', d: 'كل حركات مادة معيّنة دخولاً وخروجاً' },
-  autobuy: { t: 'مواد سعر شرائها مو حقيقي', d: 'المواد اللي سعر شرائها انعبّى لحاله (المبيع − 20٪) أو ما إلها سعر شراء — صلّحها من هون حتى يطلع الربح صح' },
-  soldby: { t: 'قديش انباع (مواد ومجموعات)', d: 'قديش انباع من كل مجموعة ومن كل مادة (كم قطعة وبكم وقديش ربح) بأي فترة — للكل أو لمندوب لحاله' },
-  custprofit: { t: 'أرباح الزباين', d: 'مين الأكثر ربحاً ومين الأكثر سحب بضاعة — ومين بيسحب كتير بربح قليل' },
+  autobuy: { t: 'مواد سعر شرائها غير حقيقي', d: 'المواد التي عُبّئ سعر شرائها تلقائياً (المبيع − 20٪) أو ليس لها سعر شراء — صحّحها من هنا ليكون الربح صحيحاً' },
+  soldby: { t: 'المبيعات حسب المادة والمجموعة', d: 'مبيعات كل مجموعة وكل مادة (عدد القطع والمبلغ والربح) في أي فترة — للجميع أو لمندوب محدد' },
+  custprofit: { t: 'أرباح الزبائن', d: 'من الأكثر ربحاً ومن الأكثر سحباً للبضاعة — ومن يسحب كثيراً بربح قليل' },
   parties: { t: 'أرصدة العملاء والموردين', d: 'من له ومن عليه بتاريخ معيّن' },
 };
 V.reports = (id, q, view) => {
@@ -154,8 +154,8 @@ V.report = (type, q, view) => {
     const oc = oldOn(), rv = section('revenue', RU, 'الإيرادات', oc), ex = section('expenses', RU, 'المصاريف', oc), net = rv.tot - ex.tot;
     // تنبيه: شو ممكن يكبّر الربح على الفاضي
     const nAuto = db.items.filter(it => buyAuto(it)).length, nNeg = negItems().length;
-    const warn = (nAuto ? `<a class="pw-warn" href="#/report/autobuy?from=${esc(from)}&to=${esc(to)}">⚠️ ${nAuto} مادة سعر شرائها مو حقيقي (انعبّى لحاله أو ناقص) — الربح ممكن يكون أكبر من الحقيقي ← <u>صلّحها</u></a>` : '')
-      + (nNeg ? `<a class="pw-warn" href="#/items">⚠️ ${nNeg} مادة كميتها بالسالب (انباعت بلا شراء، كلفتها ناقصة) ← <u>🛒 شراء المواد السالبة</u></a>` : '');
+    const warn = (nAuto ? `<a class="pw-warn" href="#/report/autobuy?from=${esc(from)}&to=${esc(to)}">⚠️ ${nAuto} مادة سعر شرائها غير حقيقي (عُبّئ تلقائياً أو ناقص) — قد يكون الربح أكبر من الحقيقي ← <u>صحّحها</u></a>` : '')
+      + (nNeg ? `<a class="pw-warn" href="#/items">⚠️ ${nNeg} مادة كميتها بالسالب (بيعت دون شراء، وكلفتها ناقصة) ← <u>🛒 شراء المواد السالبة</u></a>` : '');
     body = warn + table(['البند', 'المبلغ', ...(oc ? ['بالقديم'] : [])], rv.html + ex.html, `<tr><td>${net >= 0 ? 'صافي الربح' : 'صافي الخسارة'}</td><td class="n ${net < 0 ? 'neg' : 'pos'}">${fmt(Math.abs(net))}</td>${oc ? `<td class="n ${net < 0 ? 'neg' : 'pos'}">${oldAmt(Math.abs(net))}</td>` : ''}</tr>`);
   }
 
@@ -215,13 +215,13 @@ V.report = (type, q, view) => {
     let T = { val: 0, cost: 0 };
     const rows = list.map(({ it, k, a }) => {
       const p = a.val - a.cost; T.val += a.val; T.cost += a.cost;
-      return `<tr><td><b>${esc(it.name)}</b><br><small class="${k === 'none' ? 'bad' : 'muted'}">${k === 'none' ? '❌ ما إلها سعر شراء' : '🤖 انعبّى لحاله'}</small>${a.qty ? `<br><small class="muted">انباع ${fmt(a.qty)} بـ ${fmt(a.val)} — الربح المحسوب <b class="${p < 0 ? 'neg' : 'pos'}">${fmt(p)}</b></small>` : ''}</td>
+      return `<tr><td><b>${esc(it.name)}</b><br><small class="${k === 'none' ? 'bad' : 'muted'}">${k === 'none' ? '❌ ليس لها سعر شراء' : '🤖 عُبّئ تلقائياً'}</small>${a.qty ? `<br><small class="muted">بيع منها ${fmt(a.qty)} بمبلغ ${fmt(a.val)} — الربح المحسوب <b class="${p < 0 ? 'neg' : 'pos'}">${fmt(p)}</b></small>` : ''}</td>
         <td class="n">${fmt(it.sellPrice)}</td>
         <td class="ab-fix"><input type="number" step="any" inputmode="decimal" data-buy="${esc(it.id)}" value="${num(it.buyPrice) || ''}" placeholder="0"><button class="mini" data-act="fixbuy" data-id="${esc(it.id)}">💾</button></td></tr>`;
     }).join('');
-    body = (list.length ? `<p class="muted" style="margin-top:0">${list.length} مادة. اكتب سعر الشراء الحقيقي وكبّس 💾 — بيتعدّل ببطاقة المادة وبفواتير «شراء المواد السالبة»، والربح بيتصلّح لحاله.</p>` : '<p>✅ كل المواد إلها سعر شراء حقيقي.</p>') +
+    body = (list.length ? `<p class="muted" style="margin-top:0">${list.length} مادة. اكتب سعر الشراء الحقيقي واضغط 💾 — يُعدَّل في بطاقة المادة وفي فواتير «شراء المواد السالبة»، ويُصحَّح الربح تلقائياً.</p>` : '<p>✅ كل المواد لها سعر شراء حقيقي.</p>') +
       (list.length ? table(['المادة', 'سعر المبيع', 'سعر الشراء الحقيقي'], rows,
-        `<tr><td colspan="3">مبيعات هالمواد بالفترة ${fmt(T.val)} — ربحها المحسوب ${fmt(T.val - T.cost)}</td></tr>`) : '');
+        `<tr><td colspan="3">مبيعات هذه المواد في الفترة ${fmt(T.val)} — ربحها المحسوب ${fmt(T.val - T.cost)}</td></tr>`) : '');
   }
 
   if (type === 'soldby') {
@@ -232,7 +232,7 @@ V.report = (type, q, view) => {
     const gf = q.g === 'none' || grp(q.g) ? q.g : '';
     const itf = db.items.find(i => i.id === q.item) ? q.item : '';
     filters = [F.from, F.to,
-      ...(reps.length ? [{ k: 'rep', l: 'مين باع', t: 'select', opts: [['', 'الكل'], ['-', 'من موبايلي'], ...reps.map(r => [r, '🧑‍💼 ' + r])] }] : []),
+      ...(reps.length ? [{ k: 'rep', l: 'البائع', t: 'select', opts: [['', 'الكل'], ['-', 'من جهازي'], ...reps.map(r => [r, '🧑‍💼 ' + r])] }] : []),
       { k: 'g', l: 'المجموعة', t: 'select', opts: [['', '📂 كل المجموعات'], ...grpOpts().slice(1), ['none', '— مواد بدون مجموعة —']] },
       { k: 'item', l: 'المادة', t: 'select', opts: [['', '📦 كل المواد'], ...[...db.items].sort(byCode).map(i => [i.id, (i.code ? i.code + ' - ' : '') + i.name])] }];
     Object.assign(vals, { from: f0, to: t0, rep: rf, g: gf, item: itf });
@@ -264,12 +264,12 @@ V.report = (type, q, view) => {
     const C = esc(cur()), cls = v => (v < 0 ? 'neg' : 'pos');
     const qs = o => '#/report/soldby?' + new URLSearchParams(Object.entries({ from: f0, to: t0, rep: rf, g: gf, item: itf, ...o }).filter(([, v]) => v)).toString();
     const d0 = new Date(today() + 'T12:00'), wk = new Date(d0); wk.setDate(wk.getDate() - ((wk.getDay() + 1) % 7)); // الأسبوع من السبت
-    const quick = [['اليوم', today(), today()], ['مبارح', daysAgo(1), daysAgo(1)], ['هالأسبوع', isoLocal(wk), today()], ['هالشهر', today().slice(0, 8) + '01', today()], ['آخر 30 يوم', daysAgo(29), today()]];
+    const quick = [['اليوم', today(), today()], ['أمس', daysAgo(1), daysAgo(1)], ['هذا الأسبوع', isoLocal(wk), today()], ['هذا الشهر', today().slice(0, 8) + '01', today()], ['آخر 30 يوم', daysAgo(29), today()]];
     const unit = it => (it.unit ? ` <small class="muted">${esc(it.unit)}</small>` : '');
     const scope = itf ? esc(IT.get(itf).name) : gf === 'none' ? 'مواد بدون مجموعة' : gf ? esc(grp(gf).name) : '';
     body = `<div class="sb-quick">${quick.map(([l, a, b]) => `<a class="btn${f0 === a && t0 === b ? ' pri' : ''}" href="${qs({ from: a, to: b })}">${l}</a>`).join('')}</div>` +
-      `<p class="muted sb-scope">من ${esc(f0)} لـ ${esc(t0)}${rf ? ` — ${rf === '-' ? 'من موبايلي' : '🧑‍💼 ' + esc(rf)}` : ''}${scope ? ` — <b>${scope}</b> <a href="${qs({ g: '', item: '' })}">✕</a>` : ''}</p>` +
-      (!L.length ? '<p class="muted" style="text-align:center;padding:20px">ما انباع شي بهالفترة.</p>' : `
+      `<p class="muted sb-scope">من ${esc(f0)} إلى ${esc(t0)}${rf ? ` — ${rf === '-' ? 'من جهازي' : '🧑‍💼 ' + esc(rf)}` : ''}${scope ? ` — <b>${scope}</b> <a href="${qs({ g: '', item: '' })}">✕</a>` : ''}</p>` +
+      (!L.length ? '<p class="muted" style="text-align:center;padding:20px">لم يُبع شيء في هذه الفترة.</p>' : `
       <div class="kpis k3">${kpi('عدد القطع', fmt(r2(T.qty)), 'g')}${kpi('المبيعات (' + C + ')', fmt(r2(T.val)), 'p')}${kpi('الربح', `<span class="${cls(T.profit)}">${fmt(r2(T.profit))}</span>`, 'a')}</div>` +
       (!itf && Object.keys(groups).length > 1 || (!itf && !gf) ? `<h3>📂 حسب المجموعة</h3>` + table(['المجموعة', 'القطع', 'المبلغ', 'الربح'],
         Object.values(groups).sort((x, y) => y.qty - x.qty).map(G => `<tr${G.id !== gf ? ` data-act="sbg" data-id="${esc(G.id)}"` : ''}><td><b>${G.id === 'none' ? '— بدون مجموعة —' : esc(grp(G.id).name)}</b> <small class="muted">(${G.n.size} مادة)</small></td><td class="n"><b>${fmt(r2(G.qty))}</b></td><td class="n">${fmt(r2(G.val))}</td><td class="n ${cls(G.val - G.cost)}">${fmt(r2(G.val - G.cost))}</td></tr>`).join(''), '', 'sb-tbl') : '') +
@@ -292,11 +292,11 @@ V.report = (type, q, view) => {
     // دقة الربح: كل المبيعات إلها شراء؟ وإذا لأ، سعر الشراء يلي حسبنا فيه حقيقي؟
     const bad = P.est.filter(x => x.auto), nNeg = negItems().length;
     const acc100 = !P.est.length
-      ? '<p class="ok dp-ok">✅ الربح دقيق: كل يلي انباع بهاليوم إله فاتورة شراء، والكلفة من سعر الشراء الحقيقي.</p>'
-      : `<div class="pw-warn dp-est">⚠️ ${P.est.length} مادة انباع منها أكتر من الموجود بالمستودع (يعني في فاتورة شراء ما نزلت) — الكمية الناقصة انحسبت <b>بسعر الشراء</b>:
-        <ul>${P.est.map(x => `<li><b>${esc(x.it.name)}</b>: ${fmt(x.qty)} × ${fmt(x.price)} = ${fmt(x.cost)} ${C}${x.auto ? ` <span class="bad">— ${x.auto === 'none' ? 'ما إلها سعر شراء' : 'سعر شرائها مو حقيقي (انعبّى لحاله)'}</span>` : ''}</li>`).join('')}</ul>
-        ${bad.length ? `<a href="#/report/autobuy?from=${esc(day)}&to=${esc(day)}">✏️ <u>اكتب سعر الشراء الحقيقي لـ ${bad.length} مادة</u> حتى يطلع الربح دقيق</a><br>` : ''}
-        ${nNeg ? '<a href="#/invoice/new?type=purchase&neg=1">🛒 <u>نزّل فاتورة الشراء يلي نسيتها</u> (شراء المواد السالبة)</a>' : ''}</div>`;
+      ? '<p class="ok dp-ok">✅ الربح دقيق: كل ما بيع في هذا اليوم له فاتورة شراء، والكلفة من سعر الشراء الحقيقي.</p>'
+      : `<div class="pw-warn dp-est">⚠️ ${P.est.length} مادة بيع منها أكثر من الموجود في المستودع (أي أن فاتورة شراء لم تُسجَّل) — حُسبت الكمية الناقصة <b>بسعر الشراء</b>:
+        <ul>${P.est.map(x => `<li><b>${esc(x.it.name)}</b>: ${fmt(x.qty)} × ${fmt(x.price)} = ${fmt(x.cost)} ${C}${x.auto ? ` <span class="bad">— ${x.auto === 'none' ? 'ليس لها سعر شراء' : 'سعر شرائها غير حقيقي (عُبّئ تلقائياً)'}</span>` : ''}</li>`).join('')}</ul>
+        ${bad.length ? `<a href="#/report/autobuy?from=${esc(day)}&to=${esc(day)}">✏️ <u>اكتب سعر الشراء الحقيقي لـ ${bad.length} مادة</u> ليكون الربح دقيقاً</a><br>` : ''}
+        ${nNeg ? '<a href="#/invoice/new?type=purchase&neg=1">🛒 <u>سجّل فاتورة الشراء المنسية</u> (شراء المواد السالبة)</a>' : ''}</div>`;
     // آخر 7 أيام لحد هاليوم
     const W = dayProfit(shift(day, -6), day).days;
     const week = Array.from({ length: 7 }, (_, i) => shift(day, i - 6)).reverse().map(d => {
@@ -305,7 +305,7 @@ V.report = (type, q, view) => {
     }).join('');
     const line = (l, v, c = '') => `<tr class="${c}"><td>${l}</td><td class="n">${fmt(v)}</td>${oCol(v)}</tr>`;
     body = `<div class="day-nav"><a class="btn" href="${link(shift(day, -1))}">→ اليوم السابق</a><b>${esc(dName(day))} ${esc(day)}${day === today() ? ' (اليوم)' : ''}</b>${day < today() ? `<a class="btn" href="${link(shift(day, 1))}">اليوم التالي ←</a>` : '<span></span>'}</div>` +
-      (!P.rows.length && !T.exp && !T.other ? '<p class="muted" style="text-align:center;padding:20px">ما في مبيعات ولا مصاريف بهاليوم.</p>' : acc100 + `
+      (!P.rows.length && !T.exp && !T.other ? '<p class="muted" style="text-align:center;padding:20px">لا توجد مبيعات ولا مصاريف في هذا اليوم.</p>' : acc100 + `
       <div class="kpis k2">
         ${kpi('صافي المبيعات (' + C + ')', fmt(T.sales) + o(T.sales), 'p')}
         ${kpi('كلفة البضاعة', fmt(T.cogs) + o(T.cogs), 'g')}
@@ -320,7 +320,7 @@ V.report = (type, q, view) => {
         (T.adj ? line('ناقص: عجز بضاعة / فرق مرتجع شراء / قيود', -T.adj) : '') +
         line('ربح البضاعة', T.gross, 'grp') +
         P.exp.map(x => line('ناقص: ' + esc(x.name), -x.amt)).join('') +
-        (T.other ? line('زايد: إيرادات تانية', T.other) : ''),
+        (T.other ? line('يُضاف: إيرادات أخرى', T.other) : ''),
         `<tr><td>${T.net >= 0 ? 'صافي الربح' : 'صافي الخسارة'}</td><td class="n ${cls(T.net)}">${fmt(Math.abs(T.net))}</td>${oc ? `<td class="n ${cls(T.net)}">${oldAmt(Math.abs(T.net))}</td>` : ''}</tr>`)}
       ${P.rows.length ? `<h3>الفواتير</h3>` + table(['الفاتورة', 'الزبون', 'المبلغ', 'الكلفة', 'الربح', 'النسبة'], P.rows.map(r => r.inv
         ? `<tr data-act="inv" data-id="${esc(r.inv.id)}"><td>${r.inv.type === 'saleReturn' ? '↩️ مرتجع ' : ''}${esc(r.inv.no)}${r.inv.rep ? `<br><small class="badge rep">مندوب: ${esc(r.inv.rep)}</small>` : ''}</td><td>${esc(accName(r.inv.party) || (r.inv.pay === 'cash' ? 'نقدي' : '—'))}</td><td class="n">${fmt(r.sales)}</td><td class="n">${fmt(r.cost)}</td><td class="n ${cls(r.profit)}">${fmt(r.profit)}</td><td class="n">${r.sales ? `<span dir="ltr">${fmt(r.profit / r.sales * 100)}%</span>` : ''}</td></tr>`
@@ -343,7 +343,7 @@ V.report = (type, q, view) => {
     // التقييم: نسبة ربح الزبون مقارنة بالمتوسط — «سحب كتير وربح قليل» = من أكبر الزباين سحباً ونسبة ربحه أقل من نص المتوسط
     const byVal = [...C].sort((a, b) => b.val - a.val), bigN = Math.max(1, Math.ceil(C.length / 3));
     const big = new Set(byVal.slice(0, bigN).filter(c => c.val > 0).map(c => c.id));
-    const rate = c => (c.profit < 0 ? ['r', '🔻 خسارة'] : avgM > 0 && c.margin < avgM * 0.5 ? (big.has(c.id) ? ['r', '⚠️ بيسحب كتير بربح قليل'] : ['a', 'ربح ضعيف']) : avgM > 0 && c.margin >= avgM * 1.3 ? ['g', '⭐ ربح ممتاز'] : ['', 'عادي']);
+    const rate = c => (c.profit < 0 ? ['r', '🔻 خسارة'] : avgM > 0 && c.margin < avgM * 0.5 ? (big.has(c.id) ? ['r', '⚠️ يسحب كثيراً بربح قليل'] : ['a', 'ربح ضعيف']) : avgM > 0 && c.margin >= avgM * 1.3 ? ['g', '⭐ ربح ممتاز'] : ['', 'عادي']);
     const warn = C.filter(c => rate(c)[1].startsWith('⚠️') || c.profit < 0);
     const top = [...C].sort((a, b) => b.profit - a.profit)[0], topV = byVal[0];
     const bar = (v, max, cls) => `<span class="cp-bar"><i class="${cls}" style="width:${max > 0 ? Math.max(0, Math.round(v / max * 100)) : 0}%"></i></span>`;
@@ -358,14 +358,14 @@ V.report = (type, q, view) => {
         <td>${lbl === 'عادي' ? '<span class="muted">عادي</span>' : `<span class="tag ${cls}">${lbl}</span>`}</td>
         <td class="n">${c.acc && r2(c.debt) > 0 ? fmt(c.debt) : '—'}</td></tr>`;
     }).join('');
-    body = !C.length ? '<p class="muted">ما في مبيعات بهالفترة.</p>' : `
+    body = !C.length ? '<p class="muted">لا توجد مبيعات في هذه الفترة.</p>' : `
       <div class="kpis k2">
         ${kpi('🏆 الأكثر ربحاً', `${esc(top.name)}<small class="muted cp-sub">ربح ${fmt(top.profit)} — نسبة ${P(top.margin)}</small>`, 'g')}
         ${kpi('📦 الأكثر سحب بضاعة', `${esc(topV.name)}<small class="muted cp-sub">مبيعات ${fmt(topV.val)} — نسبة ربح ${P(topV.margin)}</small>`, 'p')}
         ${kpi('متوسط نسبة الربح', `${P(avgM)}<small class="muted cp-sub">ربح ${fmt(tp)} من مبيعات ${fmt(T.val)}</small>`, 'a')}
-        ${kpi('⚠️ سحب كتير بربح قليل', `${warn.length} زبون<small class="muted cp-sub">${warn.slice(0, 3).map(c => esc(c.name)).join('، ') || 'ما في 👍'}</small>`, 'r')}
+        ${kpi('⚠️ سحب كثير بربح قليل', `${warn.length} زبون<small class="muted cp-sub">${warn.slice(0, 3).map(c => esc(c.name)).join('، ') || 'لا يوجد 👍'}</small>`, 'r')}
       </div>
-      <p class="muted cp-help">الربح = سعر المبيع (بعد الحسم) ناقص كلفة البضاعة، والمرتجعات منقوصة. «ربح ضعيف» = نسبة ربحه أقل من نص المتوسط، و«ربح ممتاز» = أعلى من المتوسط بـ ٣٠٪. اكبس على أي زبون لتشوف كشف حسابه.</p>
+      <p class="muted cp-help">الربح = سعر المبيع (بعد الحسم) ناقص كلفة البضاعة، والمرتجعات منقوصة. «ربح ضعيف» = نسبة ربحه أقل من نصف المتوسط، و«ربح ممتاز» = أعلى من المتوسط بـ ٣٠٪. اضغط على أي زبون لعرض كشف حسابه.</p>
       ${table(['#', 'الزبون', 'فواتير', 'الكمية', 'المبيعات', 'الربح', 'نسبة الربح', 'التقييم', 'الدين عليه'], rows,
       `<tr><td colspan="3">الإجمالي</td><td class="n">${fmt(T.qty)}</td><td class="n">${fmt(T.val)}</td><td class="n">${fmt(tp)}</td><td class="n">${P(avgM)}</td><td colspan="2"></td></tr>`, 'cp-tbl')}
       <div class="cp-cards">${C.map((c, i) => { const [cls, lbl] = rate(c); return `<div class="cp-card ${cls}" ${c.acc ? `data-act="st" data-id="${esc(c.id)}"` : ''}>
@@ -413,12 +413,12 @@ V.report = (type, q, view) => {
       let fixInv = false;
       if (invs.length) {
         const lst = invs.slice(0, 8).map(i => `• فاتورة شراء رقم ${i.no} (${i.date})${i.party ? ' — ' + accName(i.party) : ''}${i.pay === 'cash' ? ' — نقدي (مدفوعة)' : paidBase(i) > 0 ? ' — عليها دفعة' : ''}`).join('\n');
-        fixInv = confirm(`${it.name}: في ${invs.length} فاتورة «شراء المواد السالبة» فيها هالمادة بالسعر القديم (${fmt(old)}):\n${lst}${invs.length > 8 ? '\n…' : ''}\n\nبدك تعدّل سعرها فيهن كمان لـ ${fmt(b)}؟ (بيتغيّر مجموعهن وحساب المورد)\n\n«إلغاء» = بتتعدّل بطاقة المادة بس`);
+        fixInv = confirm(`${it.name}: توجد ${invs.length} فاتورة «شراء المواد السالبة» فيها هذه المادة بالسعر القديم (${fmt(old)}):\n${lst}${invs.length > 8 ? '\n…' : ''}\n\nهل تريد تعديل سعرها فيها أيضاً إلى ${fmt(b)}؟ (يتغيّر مجموعها وحساب المورد)\n\n«إلغاء» = تُعدَّل بطاقة المادة فقط`);
       }
       it.buyPrice = b; delete it.autoBuy; it.buyOk = 1;
       let n = 0;
       if (fixInv) invs.forEach(i => i.lines.forEach(l => { if (l.item === id && num(l.price) === old) { l.price = b; n++; } }));
-      save(); toast(`✅ ${it.name}: سعر الشراء ${fmt(b)}${n ? ' — وتعدّل بفاتورة شراء المواد السالبة' : ''}`); route();
+      save(); toast(`✅ ${it.name}: سعر الشراء ${fmt(b)}${n ? ' — وعُدّل في فاتورة شراء المواد السالبة' : ''}`); route();
     },
   });
 };

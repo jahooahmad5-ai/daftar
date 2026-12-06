@@ -24,8 +24,8 @@ module.exports = [
       await p.evaluate(() => route()); await p.waitForTimeout(300);
       const card = await p.text('.pos-today');
       assert.match(card, /مبيعات \(ل.س\) 9,000/);
-      assert.match(card, /انقبض \(ل.س\) 4,000/);
-      assert.match(card, /زاد على الزباين 5,000/);
+      assert.match(card, /المقبوض \(ل.س\) 4,000/);
+      assert.match(card, /أُضيف على الزبائن 5,000/);
       assert.match(card, /المجموع \(3 فاتورة\) 9,000 4,000 5,000/);
       assert.match(card, /معهد البيان 3,000 1,000 \+2,000/);
       assert.doesNotMatch(card, /r4|M1/);

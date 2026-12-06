@@ -40,7 +40,7 @@ module.exports = [
       const t = await p.text();
       assert.match(t, /الأكثر ربحاً محل صغير/);
       assert.match(t, /الأكثر سحب بضاعة تاجر الجملة/);
-      assert.match(t, /تاجر الجملة.*بيسحب كتير بربح قليل/);
+      assert.match(t, /سحب كثير بربح قليل.*تاجر الجملة/);
       assert.match(t, /محل صغير.*ربح ممتاز/);
       // الترتيب الافتراضي بالربح: محل صغير أول
       const first = () => p.evaluate(() => document.querySelector('.cp-tbl tbody tr td:nth-child(2)').textContent.trim());

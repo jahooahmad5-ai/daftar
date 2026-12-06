@@ -124,7 +124,7 @@ module.exports = [
         save();
       });
       await r.go('#/invoice/ri1'); await r.click('[data-act=wa]'); await r.waitForTimeout(200);
-      assert.match(await r.text('#dlg'), /من موبايل المدير/); assert.match(await r.text('#dlg'), /من موبايلي/);
+      assert.match(await r.text('#dlg'), /من جهاز المدير/); assert.match(await r.text('#dlg'), /من جهازي/);
       await r.click('#waMgr'); await r.waitForTimeout(300);
       assert.ok(await r.evaluate(() => db.invoices.find(i => i.id === 'ri1').waReq > 0));
       assert.strictEqual((await r.evaluate(() => window.__opened || [])).length, 0, 'ما لازم ينفتح واتساب على موبايل المندوب');
@@ -153,7 +153,7 @@ module.exports = [
       assert.match(sent[0], /فاتورة مبيع رقم 3 — مندوب: محمد/);
       assert.match(sent[0], /رصيد الحساب الحالي/, 'من موبايل المدير لازم يكون فيها رصيد الزبون');
       assert.ok(await o.evaluate(() => db.invoices.find(i => i.id === 'ri1').waSent > 0));
-      assert.match(await o.text(), /ما في رسائل بانتظار الإرسال/);
+      assert.match(await o.text(), /لا توجد رسائل بانتظار الإرسال/);
     },
   },
   {
@@ -196,14 +196,14 @@ module.exports = [
       });
       // أول مرة: شاشة تأكيد الرقم ← بتنسخ الصورة ← شرح اللصق ← «افتح المحادثة»
       await p.go('#/invoice/inv1'); await p.click('[data-act=wa]'); await p.waitForTimeout(200);
-      assert.match(await p.text('#dlg'), /رح تنسخ الصورة/);
+      assert.match(await p.text('#dlg'), /ستُنسخ الصورة/);
       await p.click('#waGo');
       await p.waitForSelector('#waOpen', { timeout: 10000 });
       let c = await p.evaluate(() => window.__clip);
       assert.strictEqual(c.length, 1); assert.strictEqual(c[0].types, 'image/png'); assert.strictEqual(c[0].type, 'image/png');
       assert.strictEqual(c[0].w, 1152, 'الصورة لازم تكون بالدقة العالية');
       assert.ok(c[0].h > 1000 && c[0].size > 20000, 'الصورة لازم تكون كاملة: ' + JSON.stringify(c[0]));
-      assert.match(await p.text('#dlg'), /اكبس «مشاركة»/);
+      assert.match(await p.text('#dlg'), /اضغط «مشاركة»/);
       assert.strictEqual((await opened(p)).length, 0, 'المحادثة بتنفتح بس لما يكبس «افتح المحادثة»');
       await p.click('#waOpen'); await p.waitForTimeout(200);
       let o = await opened(p);
@@ -242,7 +242,7 @@ module.exports = [
       assert.deepStrictEqual(await o.evaluate(() => window.__opened), ['https://wa.me/963933123456']);
       assert.strictEqual(await o.evaluate(() => window.__copies), 2);
       assert.ok(await o.evaluate(() => db.invoices[0].waSent > 0));
-      assert.match(await o.text(), /ما في رسائل بانتظار الإرسال/);
+      assert.match(await o.text(), /لا توجد رسائل بانتظار الإرسال/);
       assert.deepStrictEqual(o.errors, []);
     },
   },
@@ -320,7 +320,7 @@ module.exports = [
       await o.evaluate(() => { window.__cancel = false; });
       await o.click('[data-act=send]'); await o.waitForFunction(() => window.__ok === 1, null, { timeout: 10000 }); await o.waitForTimeout(600);
       assert.ok(await o.evaluate(() => db.invoices[0].waSent > 0));
-      assert.match(await o.text(), /ما في رسائل بانتظار الإرسال/);
+      assert.match(await o.text(), /لا توجد رسائل بانتظار الإرسال/);
     },
   },
   {

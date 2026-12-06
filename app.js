@@ -141,7 +141,7 @@ let _eng = null;
 let lastSaveAt = 0;
 function save() {
   // تبويب تاني صار هو الشغّال: هون ما منكتب شي (حتى ما نمسح شغل التبويب التاني)
-  if (window.__tabInactive) { toast('📑 البرنامج مفتوح بمكان تاني — هالشاشة موقفة', 1); return; }
+  if (window.__tabInactive) { toast('📑 البرنامج مفتوح في مكان آخر — هذه الشاشة متوقفة', 1); return; }
   // الاشتراك خلص: البرنامج للقراءة بس — ما منحفظ شي (والسيرفر كمان بيرفض)
   if (readOnly()) { if (typeof booted !== 'undefined' && booted) expiredStop(); return; }
   lastSaveAt = Date.now();
@@ -196,7 +196,7 @@ const AUTO_BUY = 0.80; // إذا نسيت سعر الشراء: سعر الشرا
 // الفرق بين سعر الشراء وسعر المبيع ما بيزيد عن 20٪ من سعر المبيع (بالاتجاهين)
 const MAX_GAP = 0.20;
 const priceBad = (sell, buy) => num(sell) > 0 && num(buy) > 0 && Math.abs(num(sell) - num(buy)) > num(sell) * MAX_GAP + 0.001;
-const priceBadMsg = (name, sell, buy) => `لازم تتعدّل الأسعار${name ? ': ' + name : ''} — سعر الشراء ${fmt(num(buy))} وسعر المبيع ${fmt(num(sell))}، والفرق بينهن لازم ما يزيد عن 20٪ (سعر الشراء بين ${fmt(r2(num(sell) * (1 - MAX_GAP)))} و ${fmt(r2(num(sell) * (1 + MAX_GAP)))})`;
+const priceBadMsg = (name, sell, buy) => `يجب تعديل الأسعار${name ? ': ' + name : ''} — سعر الشراء ${fmt(num(buy))} وسعر المبيع ${fmt(num(sell))}، ويجب ألا يزيد الفرق بينهما عن 20٪ (أي أن يكون سعر الشراء بين ${fmt(r2(num(sell) * (1 - MAX_GAP)))} و ${fmt(r2(num(sell) * (1 + MAX_GAP)))})`;
 function fillPrices(it, salePrice) {
   let ch = false;
   if (isSeller()) return ch; // المندوب ما بيعدّل بطاقات المواد

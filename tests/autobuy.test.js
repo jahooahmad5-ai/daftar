@@ -22,7 +22,7 @@ module.exports = [
       await p.go('#/invoice/new?type=purchase&neg=1');
       await p.click('[data-act=save]'); await p.waitForTimeout(400);
       await p.go('#/report/income');
-      assert.match(await p.text(), /3 مادة سعر شرائها مو حقيقي/);
+      assert.match(await p.text(), /3 مادة سعر شرائها غير حقيقي/);
       // عمود «بالقديم» بقائمة الدخل: بيطلع بس إذا العملة القديمة شغّالة، وهو المبلغ × معامل القديم
       await p.evaluate(() => { db.settings.showOld = '1'; db.settings.oldFactor = '100'; });
       await p.go('#/'); await p.go('#/report/income');

@@ -21,7 +21,7 @@ V.invoices = (id, q, view) => {
   view.innerHTML = head(isSeller() ? `فواتيري — مندوب: ${esc(myRep())}` : 'الفواتير', Object.entries(INV_TYPES).map(([k, l]) => `<a class="btn ${k === 'sale' ? 'pri' : ''}" href="#/invoice/new?type=${k}">+ ${l}</a>`).join('')) + `
     ${repTabs}<div class="tabs">${tab('all', 'الكل')}${Object.entries(INV_TYPES).map(([k, l]) => tab(k, l)).join('')}</div>
     <div class="card"><input class="search" id="q" placeholder="🔎 بحث برقم الفاتورة أو الاسم" style="margin-bottom:10px">
-    ${table(['الرقم', 'النوع', 'التاريخ', 'الطرف', 'الدفع', 'الصافي', 'زاد عالحساب'], rows, t !== 'all' ? `<tr><td></td><td></td><td></td><td>المجموع (بـ ${esc(cur())})</td><td></td><td class="n">${fmt(tot)}</td><td class="n">${fmt(r2(totR))}</td></tr>` : '', 'inv-mini list-inv')}</div>`;
+    ${table(['الرقم', 'النوع', 'التاريخ', 'الطرف', 'الدفع', 'الصافي', 'أُضيف إلى الحساب'], rows, t !== 'all' ? `<tr><td></td><td></td><td></td><td>المجموع (بـ ${esc(cur())})</td><td></td><td class="n">${fmt(tot)}</td><td class="n">${fmt(r2(totR))}</td></tr>` : '', 'inv-mini list-inv')}</div>`;
   $('#q', view).oninput = e => { const s = e.target.value.trim(); $$('tbody tr[data-name]', view).forEach(tr => (tr.style.display = tr.dataset.name.includes(s) ? '' : 'none')); };
   onAct(view, { open: id => go('#/invoice/' + id) });
 };
@@ -100,7 +100,7 @@ V.invoice = (id, q, view) => {
       // مسودة الفاتورة الجديدة بتنتسى بعد 3 ساعات (ما بتضل تطلع كل ما تفتح فاتورة)
       if (d && !orig && !(Date.now() - num(d.at) < 3 * 3600e3)) { localStorage.removeItem(DRAFT); d = null; }
       // مسودة تعديلات على فاتورة محفوظة: إذا الفاتورة انعدّلت بعدها (من جهاز تاني) المسودة قديمة — ما منرجّعها فوق التعديل الجديد
-      if (d && orig && d.base !== baseSig) { localStorage.removeItem(DRAFT); d = null; setTimeout(() => toast('ℹ️ الفاتورة انعدّلت من جهاز تاني — تعديلاتك القديمة يلي ما انحفظت انشالت', 1), 300); }
+      if (d && orig && d.base !== baseSig) { localStorage.removeItem(DRAFT); d = null; setTimeout(() => toast('ℹ️ عُدّلت الفاتورة من جهاز آخر — أُلغيت تعديلاتك القديمة التي لم تُحفظ', 1), 300); }
       if (d && Array.isArray(d.lines) && d.lines.length) {
         Object.assign(inv, d.inv, { lines: d.lines.filter(l => db.items.some(x => x.id === l.item)) });
         draftPay = num(d.payment); restored = orig ? true : inv.lines.length > 0;
@@ -142,16 +142,16 @@ V.invoice = (id, q, view) => {
   view.innerHTML = head(INV_TYPES[inv.type] + (orig ? ` رقم ${esc(orig.no)}${repTagH(orig)}` : ' جديدة' + (isSeller() ? ` — مندوب: ${esc(myRep())}` : '')),
     `${orig ? `<button class="btn wa" data-act="wa">واتساب</button><button class="btn" data-act="receipt">🧾 إيصال</button><button class="btn" data-act="print">🖨 طباعة</button><button class="btn red" data-act="del">حذف</button><a class="btn" href="#/invoices">رجوع</a>` : ''}`) + `
   ${orig && q.saved ? `<div class="saved-ok">✅ الفاتورة رقم ${esc(orig.no)} محفوظة — ${orig.lines.length} مادة، ${fmt(orig.lines.reduce((s, l) => s + num(l.qty), 0))} قطعة</div>` : ''}
-  ${negN ? `<div class="draft-note">🛒 حطّيتلك ${negN} مادة كميتها بالسالب، كل وحدة بالكمية الناقصة وبسعر الشراء، والتاريخ ${esc(inv.date)} (قبل أول مبيع إلها) حتى يطلع الربح صح. اختار المورد وطريقة الدفع وكبّس حفظ.</div>` : ''}
+  ${negN ? `<div class="draft-note">🛒 أُضيفت ${negN} مادة كميتها بالسالب، كل منها بالكمية الناقصة وبسعر الشراء، وبتاريخ ${esc(inv.date)} (قبل أول عملية بيع لها) ليكون الربح صحيحاً. اختر المورد وطريقة الدفع ثم اضغط حفظ.</div>` : ''}
   <div class="inv-count-d">القطع: <b id="cntPcs">0</b></div>
-  <div id="dirtyNote" class="dirty-note" hidden>⚠️ في تغييرات على هالفاتورة <b>لسا ما انحفظت</b> — كبّس «💾 حفظ التعديلات» تحت</div>
-  ${restored ? (orig ? '<div class="draft-note">↩️ رجّعتلك التعديلات اللي ما كانت محفوظة على هالفاتورة. <button class="btn" data-act="discard">تراجع عنها</button></div>'
-    : '<div class="draft-note">↩️ رجّعتلك الفاتورة اللي ما كانت محفوظة. <button class="btn red" data-act="clearAll">🗑 بلّش من جديد</button></div>') : ''}
+  <div id="dirtyNote" class="dirty-note" hidden>⚠️ توجد تغييرات على هذه الفاتورة <b>لم تُحفظ بعد</b> — اضغط «💾 حفظ التعديلات» في الأسفل</div>
+  ${restored ? (orig ? '<div class="draft-note">↩️ استُعيدت التعديلات غير المحفوظة على هذه الفاتورة. <button class="btn" data-act="discard">تراجع عنها</button></div>'
+    : '<div class="draft-note">↩️ استُعيدت الفاتورة غير المحفوظة. <button class="btn red" data-act="clearAll">🗑 البدء من جديد</button></div>') : ''}
   <div class="search-wrap">
     ${payTop ? `<div class="pay-top">${payFld}${payRowH}</div>` : ''}
     <div class="scan-row">
       ${canScan() ? '<button class="sq-btn" data-act="cam" title="مسح بالكاميرا">▮▯▮</button>' : ''}
-      <input id="scanIn" type="search" enterkeyhint="search" autocomplete="off" placeholder="ادخل اسم المادة أو الباركود لإضافتها للفاتورة">
+      <input id="scanIn" type="search" enterkeyhint="search" autocomplete="off" placeholder="أدخل اسم المادة أو الباركود لإضافتها إلى الفاتورة">
       <button class="sq-btn rev" data-act="review" title="مراجعة الفاتورة">👁 مراجعة</button>
     </div>
     <div id="sugg" class="sugg" hidden></div>
@@ -224,7 +224,7 @@ V.invoice = (id, q, view) => {
     const pv = num(val('payment')), tr = $('#tRest', view);
     { const dO = $('#discOld', view), dv = num(val('discount')); if (dO) dO.textContent = oldOn() && dv ? `الحسم بالقديم: ${oldAmt(toBase(dv))}` : ''; }
     { const po = $('#payOld', view); if (po) po.textContent = oldOn() && pv ? `بالقديم: ${oldAmt(toBase(pv))}` : ''; }
-    { const pr = $('#payRest', view), rs = r2(n - pv); if (pr) { pr.textContent = !pv || !n || Math.abs(rs) < 0.01 ? (pv && n ? '✔ مدفوعة كاملة' : '') : rs > 0 ? `باقي عليه ${fmt(rs)}` : `إله زيادة ${fmt(-rs)}`; pr.classList.toggle('plus', rs < 0); } }
+    { const pr = $('#payRest', view), rs = r2(n - pv); if (pr) { pr.textContent = !pv || !n || Math.abs(rs) < 0.01 ? (pv && n ? '✔ مدفوعة كاملة' : '') : rs > 0 ? `باقي عليه ${fmt(rs)}` : `له زيادة ${fmt(-rs)}`; pr.classList.toggle('plus', rs < 0); } }
     if (tr) tr.textContent = pv ? `الباقي على الحساب: ${fmt(n - pv)} ${sym}${oldOn() ? ` — الدفعة بالقديم: ${oldAmt(toBase(pv))}` : ''}` : '';
     // رصيد الزبون الحالي وبعد الفاتورة (بالجديد والقديم)
     const tb = $('#tBal', view), pa = acc(val('party')), lw = $('#limWarn', view);
@@ -243,7 +243,7 @@ V.invoice = (id, q, view) => {
         tb.innerHTML = `<table class="acc-sum">${oldOn() ? '<tr><th></th><th>جديد</th><th>قديم</th></tr>' : ''}` +
           [['مجموع الفاتورة', nb], ['الحساب القديم', cb], ['كامل الحساب', kamel], ['الدفعة', paidS], ['رصيد الحساب الحالي', after]]
             .map(([l, v], i) => `<tr class="${i === 4 ? 'last' : i === 2 ? 'mid' : ''}"><td>${l}</td><td class="n">${fmt(v)}</td>${oldOn() ? `<td class="n">${oldAmt(v)}</td>` : ''}</tr>`).join('') + '</table>';
-        lim = inv.type === 'sale' && num(pa.limit) > 0 && after > num(pa.limit) + 0.001 ? `🚫 ${esc(pa.name)} رح يتجاوز سقف الدين (${fmt(num(pa.limit))} ${esc(cur())}) بـ ${fmt(r2(after - num(pa.limit)))}` : '';
+        lim = inv.type === 'sale' && num(pa.limit) > 0 && after > num(pa.limit) + 0.001 ? `🚫 ${esc(pa.name)} سيتجاوز سقف الدين (${fmt(num(pa.limit))} ${esc(cur())}) بـ ${fmt(r2(after - num(pa.limit)))}` : '';
       }
     }
     if (lw) { lw.innerHTML = lim; lw.hidden = !lim; }
@@ -266,7 +266,7 @@ V.invoice = (id, q, view) => {
     const tc = $('#topCnt'); if (tc) { tc.hidden = false; tc.textContent = fmt(cnt) + ' قطعة'; }
     $('#barNet', view).textContent = fmt(n) + ' ' + sym;
     $('#barInfo', view).textContent = `${fmt(cnt)} قطعة${val('pay') === 'credit' ? ' — آجل' : ' — نقدي'}`;
-    { const ms = $('#moreSum', view), bs = $('#barMoreSum', view); if (ms || bs) { const t = [accName(val('party')) || 'بلا زبون', val('pay') === 'credit' ? 'آجل' : 'نقدي', val('date'), num(val('discount')) ? 'حسم ' + fmt(num(val('discount'))) + (oldOn() ? ` (${oldAmt(toBase(num(val('discount'))))} قديم)` : '') : '', num(val('payment')) ? 'دفعة ' + fmt(num(val('payment'))) : ''].filter(Boolean).join(' · '); if (ms) ms.textContent = t; if (bs) bs.textContent = t; } }
+    { const ms = $('#moreSum', view), bs = $('#barMoreSum', view); if (ms || bs) { const t = [accName(val('party')) || 'دون زبون', val('pay') === 'credit' ? 'آجل' : 'نقدي', val('date'), num(val('discount')) ? 'حسم ' + fmt(num(val('discount'))) + (oldOn() ? ` (${oldAmt(toBase(num(val('discount'))))} قديم)` : '') : '', num(val('payment')) ? 'دفعة ' + fmt(num(val('payment'))) : ''].filter(Boolean).join(' · '); if (ms) ms.textContent = t; if (bs) bs.textContent = t; } }
   };
   const toBase = x => (inv.cur === 'fx' ? num(x) * rate() : num(x));
   const lineOld = l => (oldOn() && num(l.price) ? `بالقديم: الإفرادي ${oldAmt(toBase(l.price))} — الإجمالي ${oldAmt(toBase(num(l.qty) * num(l.price)))}${num(l.cp) ? ` — المستهلك ${oldAmt(toBase(l.cp))}` : ''}` : '');
@@ -281,7 +281,7 @@ V.invoice = (id, q, view) => {
         ${it.id ? `<button class="qb edit" data-act="editItem" data-id="${i}" aria-label="تعديل المادة" title="تعديل المادة">✏️</button>` : ''}
         <button class="qb del" data-act="rmLine" data-id="${i}" aria-label="حذف">✕</button>
       </div>
-      ${(it.variants || []).length || l.vn ? `<label class="ln-vsel"><span>النوع</span><select data-f="vn"><option value="">— بلا نوع —</option>${[...new Set([...(it.variants || []), ...(l.vn ? [l.vn] : [])])].map(v => `<option${v === l.vn ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>` : ''}
+      ${(it.variants || []).length || l.vn ? `<label class="ln-vsel"><span>النوع</span><select data-f="vn"><option value="">— دون نوع —</option>${[...new Set([...(it.variants || []), ...(l.vn ? [l.vn] : [])])].map(v => `<option${v === l.vn ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>` : ''}
       <div class="ln-row">
         <label><span>الكمية</span><input data-f="qty" type="number" step="any" inputmode="decimal" value="${esc(l.qty)}"></label>
         <label class="cp-s"><span>المستهلك</span><input data-f="cp" type="number" step="any" inputmode="decimal" value="${esc(l.cp ?? '')}"></label>
@@ -305,13 +305,13 @@ V.invoice = (id, q, view) => {
     const b = $('#lastAdd', view); if (!b) return;
     b.hidden = false; b.className = 'last-add' + (merged ? ' merged' : '');
     b.innerHTML = merged
-      ? `⚠️ انضاف: <b>${esc(lineName({ vn }, it))}</b> × ${fmt(q)} — <b>مكررة</b>، موجودة كمان بالسطر رقم ${merged}`
-      : `✓ انضاف: <b>${esc(lineName({ vn }, it))}</b> × ${fmt(q)} — صار المجموع <b>${fmt(inv.lines.reduce((s, l) => s + num(l.qty), 0))}</b> قطعة`;
+      ? `⚠️ أُضيفت: <b>${esc(lineName({ vn }, it))}</b> × ${fmt(q)} — <b>مكررة</b>، وموجودة أيضاً في السطر رقم ${merged}`
+      : `✓ أُضيفت: <b>${esc(lineName({ vn }, it))}</b> × ${fmt(q)} — أصبح المجموع <b>${fmt(inv.lines.reduce((s, l) => s + num(l.qty), 0))}</b> قطعة`;
   };
   // تحويل سعر من الليرة إلى عملة الفاتورة الحالية
   const toDoc = base => (inv.cur === 'fx' && rate() ? r2(base / rate()) : base);
   // فاتورة بالدولار بلا سعر صرف: ما منضيف مواد (سعرها بالليرة رح ينحسب دولار وينضرب بالسعر بعدين)
-  const noRate = () => { if (inv.cur !== 'fx' || rate() > 0) return false; toast('اكتب سعر الصرف للفاتورة أول — بعدين ضيف المواد', 1); const r = $('[name=rate]', view); if (r) { openMore(); r.focus(); } return true; };
+  const noRate = () => { if (inv.cur !== 'fx' || rate() > 0) return false; toast('اكتب سعر الصرف للفاتورة أولاً — ثم أضف المواد', 1); const r = $('[name=rate]', view); if (r) { openMore(); r.focus(); } return true; };
   // سعر المبيع: آخر سعر بعناه لهالزبون بنفس المادة، وإذا ما في منرجع لسعر بطاقة المادة
   // سياسة التسعير: آخر سعر مبيع لهالزبون بهالمادة — وإذا ما في (أو «زبون عام») سعر بطاقة المادة
   // (مرتجع المبيع بياخد آخر سعر مبيع للزبون)
@@ -358,14 +358,14 @@ V.invoice = (id, q, view) => {
         const name = String(dd.name || '').replace(/\s+/g, ' ').trim();
         if (!name) { toast('اكتب الاسم', 1); return false; }
         const same = (sideSale ? customers() : suppliers()).find(a => normAr(a.name) === normAr(name));
-        if (same && !confirm(`في ${word} اسمه «${same.name}» من قبل. بدك تضيف واحد جديد بنفس الاسم؟`)) return false;
+        if (same && !confirm(`يوجد ${word} باسم «${same.name}» مسبقاً. هل تريد إضافة واحد جديد بالاسم نفسه؟`)) return false;
         const na = { id: uid(), code: nextCode(p), name, type: p.type, parent, group: false, phone: String(dd.phone || '').trim(), address: String(dd.address || '').trim(), notes: '', aliases: [] };
         db.accounts.push(na); parties.push(na); save();
         const ps = $('[name=party]', view);
         ps.add(new Option(na.code + ' - ' + na.name, na.id)); ps.value = na.id;
         ps.dispatchEvent(new Event('input', { bubbles: true })); ps.dispatchEvent(new Event('change', { bubbles: true }));
         const si = $('.party-wrap .sx-in', view); if (si) si.value = '';
-        toast(`✅ انضاف ${word}: ${name}`);
+        toast(`✅ تمت إضافة ${word}: ${name}`);
         if (then) setTimeout(then, 50);
       },
     });
@@ -375,9 +375,9 @@ V.invoice = (id, q, view) => {
   const pickParty = then => {
     if (picking) return; picking = true;
     const list = parties;
-    modal('👤 اختار العميل أولاً', `<input class="search" id="ppQ" placeholder="🔎 ابحث بالاسم أو الهاتف" autocomplete="off" style="margin-bottom:8px">
+    modal('👤 اختر العميل أولاً', `<input class="search" id="ppQ" placeholder="🔎 ابحث بالاسم أو الهاتف" autocomplete="off" style="margin-bottom:8px">
       ${isSeller() ? '' : '<button type="button" class="btn pp-new" id="ppNew">➕ زبون جديد</button>'}
-      <div id="ppList" class="pp-list">${list.map(a => `<button type="button" class="pp-item${isWalkin(a.id) ? ' wk' : ''}" data-id="${a.id}" data-name="${esc(normAr((a.name || '') + ' ' + (a.phone || '')))}"><b>${esc(a.name)}</b>${isWalkin(a.id) ? '<small>نقدي — بيع مباشر</small>' : a.phone ? `<small>${esc(a.phone)}</small>` : ''}</button>`).join('') || (isSeller() ? '<p class="muted">ما في عملاء — خلّي المدير يضيفهن</p>' : '<p class="muted">ما في عملاء — كبّس «➕ زبون جديد»</p>')}</div>`);
+      <div id="ppList" class="pp-list">${list.map(a => `<button type="button" class="pp-item${isWalkin(a.id) ? ' wk' : ''}" data-id="${a.id}" data-name="${esc(normAr((a.name || '') + ' ' + (a.phone || '')))}"><b>${esc(a.name)}</b>${isWalkin(a.id) ? '<small>نقدي — بيع مباشر</small>' : a.phone ? `<small>${esc(a.phone)}</small>` : ''}</button>`).join('') || (isSeller() ? '<p class="muted">لا يوجد عملاء — اطلب من المدير إضافتهم</p>' : '<p class="muted">لا يوجد عملاء — اضغط «➕ زبون جديد»</p>')}</div>`);
     const d = $('#dlg'), q = $('#ppQ', d);
     const done = () => { picking = false; d.removeEventListener('close', done); };
     d.addEventListener('close', done);
@@ -433,7 +433,7 @@ V.invoice = (id, q, view) => {
       if (r.lines.length === 1) { hl = inv.lines.length - 1; noteAdd(it, ex ? inv.lines.indexOf(ex) + 1 : 0, qty); }
     });
     payNow = r.pay || 0; showPay(); draw(hl); toNew();
-    if (r.lines.length > 1 || r.skipped) toast(`انضاف ${r.lines.length} مادة${r.skipped ? ` — ${r.skipped} سطر ما انضاف` : ''}`);
+    if (r.lines.length > 1 || r.skipped) toast(`أُضيفت ${r.lines.length} مادة${r.skipped ? ` — ${r.skipped} سطر لم يُضف` : ''}`);
   };
   const addByCode = code => { const it = findByCode(code); if (it) addItem(it, codeVariant(it, String(code).trim())); else toast('لا توجد مادة بهذا الباركود: ' + code, 1); };
 
@@ -478,7 +478,7 @@ V.invoice = (id, q, view) => {
       const s = stockOf(it), low = s <= 0 || (num(it.minQty) > 0 && s <= num(it.minQty));
       return `<button type="button" class="sg" data-i="${i}">
         <b>${matchVn[i] ? `${esc(matchVn[i])} <small class="muted">← ${esc(it.name)}</small>` : esc(it.name)}</b>
-        <span class="sg-meta"><span>💰 ${fmt(toDoc(basePrice(it)))}${oldOn() ? ` <small class="muted">(${oldAmt(basePrice(it))} قديم)</small>` : ''}${sideSale && custPrice(it) ? ' <small class="muted">· آخر سعر إله</small>' : ''}</span><span class="${s <= 0 ? 'bad' : ''}">📦 ${fmt(s)} ${esc(it.unit || '')}</span></span>
+        <span class="sg-meta"><span>💰 ${fmt(toDoc(basePrice(it)))}${oldOn() ? ` <small class="muted">(${oldAmt(basePrice(it))} قديم)</small>` : ''}${sideSale && custPrice(it) ? ' <small class="muted">· آخر سعر له</small>' : ''}</span><span class="${s <= 0 ? 'bad' : ''}">📦 ${fmt(s)} ${esc(it.unit || '')}</span></span>
         ${low ? `<small class="bad">${s <= 0 ? 'نفدت المادة' : 'قاربت المادة على النفاد'}</small>` : ''}
       </button>`;
     }).join('') + newBtn() : smartHtml() + newBtn();
@@ -487,19 +487,19 @@ V.invoice = (id, q, view) => {
   const newSplit = t => { const m = String(t).trim().match(/^(.*?)\s*عدد\s*(\d+(?:\.\d+)?)\s*$/); return m ? { name: m[1].trim(), qty: +m[2] } : { name: String(t).trim(), qty: 1 }; };
   const newBtn = () => {
     const { name } = newSplit(scanIn.value);
-    if (/^\d{4,}$/.test(name) && !findByCode(name)) return `<button type="button" class="sg sg-new" data-new="1"><b>➕ مادة جديدة بهالباركود: «${esc(name)}»</b><small class="muted">بتكتب اسمها وسعرها وبتنضاف عالفاتورة</small></button>`;
+    if (/^\d{4,}$/.test(name) && !findByCode(name)) return `<button type="button" class="sg sg-new" data-new="1"><b>➕ مادة جديدة بهذا الباركود: «${esc(name)}»</b><small class="muted">اكتب اسمها وسعرها لتُضاف إلى الفاتورة</small></button>`;
     if (!name || /^\d+$/.test(name) || db.items.some(x => normAr(x.name) === normAr(name))) return '';
-    return `<button type="button" class="sg sg-new" data-new="1"><b>➕ مادة جديدة: «${esc(name)}»</b><small class="muted">بتنضاف عالمواد وعالفاتورة فوراً</small></button>`;
+    return `<button type="button" class="sg sg-new" data-new="1"><b>➕ مادة جديدة: «${esc(name)}»</b><small class="muted">تُضاف إلى المواد وإلى الفاتورة فوراً</small></button>`;
   };
   const quickNew = () => {
-    if (isSeller()) { sugg.hidden = true; return toast('🔒 إضافة مواد جديدة مسكّرة بوضع البيّاع — خلّي المدير يضيفها', 1); }
+    if (isSeller()) { sugg.hidden = true; return toast('🔒 لا يمكن إضافة مواد جديدة في وضع البائع — اطلب من المدير إضافتها', 1); }
     const sp = newSplit(scanIn.value), qty = sp.qty; sugg.hidden = true;
     // إذا المكتوب رقم (باركود ما إله مادة) ← بيروح لخانة الباركود والاسم فاضي
     const isCode = /^\d{4,}$/.test(sp.name), name = isCode ? '' : sp.name;
     const pk = sideSale ? 'sellPrice' : 'buyPrice';
     const f = modal('➕ مادة جديدة', fields([
       { k: 'name', l: 'اسم المادة', req: 1, full: 1 },
-      { k: 'barcode', l: 'الباركود (اختياري — أكتر من واحد: كل واحد بسطر)', t: 'textarea', full: 1 },
+      { k: 'barcode', l: 'الباركود (اختياري — لأكثر من باركود: كل واحد في سطر)', t: 'textarea', full: 1 },
       { k: 'price', l: sideSale ? 'سعر المبيع' : 'سعر الشراء', t: 'number' },
       { k: 'other', l: sideSale ? 'سعر الشراء' : 'سعر المبيع', t: 'number' },
       { k: 'consumerPrice', l: 'سعر المستهلك', t: 'number' },
@@ -522,7 +522,7 @@ V.invoice = (id, q, view) => {
         db.items.push(it); items.push(it); save();
         scanIn.value = '';
         fromPaste({ party: '', lines: [{ item: it.id, qty: num(d.qty) || 1 }], pay: payNow });
-        toast('✅ انضافت المادة: ' + nm);
+        toast('✅ تمت إضافة المادة: ' + nm);
         setTimeout(() => scanIn.focus(), 300);
       },
     });
@@ -553,8 +553,8 @@ V.invoice = (id, q, view) => {
   const smartHtml = () => {
     smartRes = smart(scanIn.value);
     const it = smartRes && smartRes.m.it && !smartRes.m.weak ? smartRes.m.it : null;
-    return `${it ? `<button type="button" class="sg" data-smart="1"><b>🤖 قصدك: ${esc(it.name)} × ${fmt(smartRes.qty)}</b><span class="sg-meta"><span>💰 ${fmt(toDoc(basePrice(it)))}</span><span>📦 ${fmt(stockOf(it))}</span></span></button>` : '<div class="muted" style="padding:10px 12px">ما لقيت مادة بهالاسم</div>'}
-      <button type="button" class="sg" data-teach="1"><b>❓ ${it ? 'لأ مو هي، ' : ''}علّمني شو هي</b><small class="muted">بتختارها مرة وبحفظ هالتسمية</small></button>`;
+    return `${it ? `<button type="button" class="sg" data-smart="1"><b>🤖 هل تقصد: ${esc(it.name)} × ${fmt(smartRes.qty)}</b><span class="sg-meta"><span>💰 ${fmt(toDoc(basePrice(it)))}</span><span>📦 ${fmt(stockOf(it))}</span></span></button>` : '<div class="muted" style="padding:10px 12px">لم يُعثر على مادة بهذا الاسم</div>'}
+      <button type="button" class="sg" data-teach="1"><b>❓ ${it ? 'لا، ليست هي، ' : ''}عرّفني عليها</b><small class="muted">اخترها مرة واحدة ليُحفظ هذا الاسم</small></button>`;
   };
   const addSmart = it => { const q = smartRes ? smartRes.qty : 1; const txt = scanIn.value; scanIn.value = ''; sugg.hidden = true; fromPaste({ party: '', lines: [{ item: it.id, qty: q }], pay: payNow }); toast(`✓ ${it.name} × ${fmt(q)}`); return txt; };
   const teach = () => { const r = smartRes || smart(scanIn.value); const raw = scanIn.value.trim(); if (!r) return; sugg.hidden = true; Voice.askItem(r.ln, raw.replace(/\s*عدد.*$/, '')).then(it => { if (it) { smartRes = r; addSmart(it); } }); };
@@ -642,7 +642,7 @@ V.invoice = (id, q, view) => {
     e.preventDefault();
     const c = scanIn.value.trim(); if (!c) return;
     const qm = window.Voice && normAr(Voice.spokenNums(c)).match(/^(?:عدد|العدد|كميه)\s*(\d+(?:\.\d+)?)$/);
-    if (qm) { const it = InvHook.setQty(+qm[1]); scanIn.value = ''; sugg.hidden = true; return it ? toast(it.base ? `⚠️ ${it.name}: ${fmt(it.base)} + ${fmt(+qm[1])} = ${fmt(it.total)}` : `✓ ${it.name} × ${fmt(+qm[1])}`) : toast('ما في مادة بالفاتورة', 1); }
+    if (qm) { const it = InvHook.setQty(+qm[1]); scanIn.value = ''; sugg.hidden = true; return it ? toast(it.base ? `⚠️ ${it.name}: ${fmt(it.base)} + ${fmt(+qm[1])} = ${fmt(it.total)}` : `✓ ${it.name} × ${fmt(+qm[1])}`) : toast('لا توجد مواد في الفاتورة', 1); }
     // «اسم المادة كامل + رقم» (حتى لو بالاسم أرقام متل بسكوت 1000 دبل 3) — الرقم الأخير هو العدد
     const nm = c.match(/^(.+?)\s+(?:عدد\s*)?(\d+(?:\.\d+)?)$/);
     const byName = nm && db.items.find(x => normAr(x.name) === normAr(nm[1]));
@@ -653,7 +653,7 @@ V.invoice = (id, q, view) => {
     const exact = findByCode(c);
     if (exact) pick(exact, codeVariant(exact, c));
     else if (matches.length === 1) pick(matches[0], matchVn[0]);
-    else if (matches.length > 1) { sugg.hidden = false; toast(`في ${matches.length} مواد بهالاسم — اختار وحدة من القائمة`, 1); }
+    else if (matches.length > 1) { sugg.hidden = false; toast(`توجد ${matches.length} مواد بهذا الاسم — اختر واحدة من القائمة`, 1); }
     else if (!matches.length) {
       smartRes = smart(c);
       if (smartRes && smartRes.m.it && smartRes.m.sure) addSmart(smartRes.m.it);
@@ -698,7 +698,7 @@ V.invoice = (id, q, view) => {
     // تغيير النوع بالسطر ← منحدّث اسمه فوق
     if (e.target.dataset && e.target.dataset.f === 'vn') { const c = e.target.closest('.ln-card'); if (c) { const l = inv.lines[c.dataset.i]; if (!l.vn) delete l.vn; draw(+c.dataset.i); } return; }
     if (e.target.name === 'pay') {
-      if (e.target.value === 'credit' && sideSale && isWalkin(val('party'))) toast('«زبون عام» دايماً نقدي — للآجل اختار اسم الزبون', 1);
+      if (e.target.value === 'credit' && sideSale && isWalkin(val('party'))) toast('«زبون عام» نقدي دائماً — للبيع الآجل اختر اسم الزبون', 1);
       toggles(); totals();
     }
     else if (e.target.name === 'party' && sideSale) {
@@ -716,7 +716,7 @@ V.invoice = (id, q, view) => {
       if (to === 'fx' && !R) {
         // بلا سعر صرف ما منحوّل للدولار: الأسعار رح تنحسب غلط
         const r = num(prompt(`سعر الصرف: كم ${cur()} لكل 1 ${FX().sym}؟`, '') || 0);
-        if (!(r > 0)) { e.target.value = inv.cur; return toast('ما تغيّرت العملة — بدها سعر صرف', 1); }
+        if (!(r > 0)) { e.target.value = inv.cur; return toast('لم تتغيّر العملة — يلزم سعر صرف', 1); }
         $('[name=rate]', view).value = r; return onCh(e);
       }
       if (R && to !== inv.cur && inv.lines.some(l => num(l.price)) && confirm('تحويل الأسعار المدخلة إلى العملة الجديدة حسب سعر الصرف؟')) {
@@ -742,8 +742,8 @@ V.invoice = (id, q, view) => {
     const lines = inv.lines.filter(l => l.item && num(l.qty) > 0).map(l => ({ item: l.item, qty: num(l.qty), price: num(l.price), cp: num(l.cp), ...(l.vn ? { vn: l.vn } : {}) }));
     if (!lines.length) return toast('أضف مادة واحدة على الأقل بكمية صحيحة', 1);
     const pay = val('pay'), party = val('party'), cashAcc = val('cashAcc');
-    if (sideSale && !party) { openMore(); const ps = $('[name=party]', view); ps.focus(); ps.scrollIntoView({ block: 'center' }); return toast(`لازم تختار اسم العميل قبل الحفظ (للبيع المباشر اختار «${WALKIN_NAME}»)`, 1); }
-    if (sideSale && isWalkin(party) && pay !== 'cash') return toast(`«${WALKIN_NAME}» دايماً نقدي — ما بينفع آجل`, 1);
+    if (sideSale && !party) { openMore(); const ps = $('[name=party]', view); ps.focus(); ps.scrollIntoView({ block: 'center' }); return toast(`يجب اختيار اسم العميل قبل الحفظ (للبيع المباشر اختر «${WALKIN_NAME}»)`, 1); }
+    if (sideSale && isWalkin(party) && pay !== 'cash') return toast(`«${WALKIN_NAME}» نقدي دائماً — لا يمكن البيع له بالآجل`, 1);
     if (pay === 'credit' && !party) return toast(`الفاتورة الآجلة تحتاج ${sideSale ? 'عميلاً' : 'مورداً'}`, 1);
     if (isSeller() && (pay === 'cash' || num(val('payment')) > 0) && !myBox()) return toast(NO_BOX, 1);
     if (pay === 'cash' && !cashAcc) return toast('اختر الصندوق', 1);
@@ -752,7 +752,7 @@ V.invoice = (id, q, view) => {
     // الحسم والإضافة: ما بيكونوا بالسالب، والحسم ما بيطلع أكبر من الفاتورة (بيخرب الكلفة والأرباح)
     {
       const gross = r2(lines.reduce((t, l) => t + l.qty * l.price, 0)), dsc = num(val('discount')), add = num(val('addition'));
-      if (dsc < 0 || add < 0) return toast('الحسم والإضافة ما بيكونوا بالسالب', 1);
+      if (dsc < 0 || add < 0) return toast('لا يمكن أن يكون الحسم أو الإضافة بالسالب', 1);
       if (dsc > gross + add + 0.001) return toast(`الحسم (${fmt(dsc)}) أكبر من مجموع الفاتورة (${fmt(r2(gross + add))})`, 1);
     }
     // سعر المبيع ما بيزيد أكتر من 15٪ عن سعر المبيع ببطاقة المادة — ولا حتى إذا آخر سعر للزبون كان أعلى
@@ -783,8 +783,8 @@ V.invoice = (id, q, view) => {
         const b = lows[0], card = $(`.ln-card[data-i="${b.i}"]`, view);
         if (card) { card.scrollIntoView({ block: 'center' }); card.classList.add('ln-bad'); setTimeout(() => card.classList.remove('ln-bad'), 4000); }
         const msg = lows.map(x => `• ${x.it.name}: ${fmt(x.eff)} — أقل من ${x.why} (${fmt(x.min)})`).join('\n');
-        if (isSeller()) return toast(`🚫 ما بينفع تبيع أقل من ${fmt(b.min)}: ${b.it.name} — بعتها بـ ${fmt(b.eff)}${f < 1 ? ' (مع الحسم)' : ''}، وسعرها بالبطاقة ${fmt(num(b.it.sellPrice))} (أكبر نزلة ${MAX_DOWN * 100}٪)`, 1);
-        if (!confirm(`⚠️ في مواد عم تنباع بأقل من سعرها:\n${msg}\n\nبدك تحفظ هيك؟`)) return;
+        if (isSeller()) return toast(`🚫 لا يمكن البيع بأقل من ${fmt(b.min)}: ${b.it.name} — بعتها بـ ${fmt(b.eff)}${f < 1 ? ' (مع الحسم)' : ''}، وسعرها في البطاقة ${fmt(num(b.it.sellPrice))} (أقصى تخفيض ${MAX_DOWN * 100}٪)`, 1);
+        if (!confirm(`⚠️ توجد مواد تُباع بأقل من سعرها:\n${msg}\n\nهل تريد الحفظ على هذا النحو؟`)) return;
       }
     }
     // مواد بلا سعر مبيع ببطاقتها: بياخد سعرها من فاتورة الزبون (وسعر الشراء = المبيع − 20٪ إذا ناقص)
@@ -798,7 +798,7 @@ V.invoice = (id, q, view) => {
         const l = inv.lines[badI], it = db.items.find(x => x.id === l.item), t = { sellPrice: it.sellPrice, buyPrice: it.buyPrice }; fillPrices(t, toBase(l.price));
         const card = $(`.ln-card[data-i="${badI}"]`, view);
         if (card) { card.scrollIntoView({ block: 'center' }); card.classList.add('ln-bad'); setTimeout(() => card.classList.remove('ln-bad'), 4000); }
-        return toast(priceBadMsg(it.name, t.sellPrice, t.buyPrice) + ' — كبّس ✏️ جنب المادة', 1);
+        return toast(priceBadMsg(it.name, t.sellPrice, t.buyPrice) + ' — اضغط ✏️ بجانب المادة', 1);
       }
     }
     // سيارة المندوب: بيبيع أكتر من اللي معه؟ تنبيه (أو منع إذا المدير مختار هيك)
@@ -812,7 +812,7 @@ V.invoice = (id, q, view) => {
         const msg = over.map(x => `• ${x.it.name}: بالفاتورة ${fmt(x.need)} — بالسيارة ${fmt(Math.max(0, x.av))}`).join('\n');
         const cn = invLoc.slice(4), c = cars()[cn] || {};
         if (isSeller() && c.block === '1') return toast(`🚫 ما معك كفاية بالسيارة:\n${msg}`, 1);
-        if (!confirm(`⚠️ ${isSeller() ? 'هالكمية أكتر من اللي معك بالسيارة' : `هالكمية أكتر من اللي بسيارة ${cn}`}:\n${msg}\n\nبدك تكمّل؟`)) return;
+        if (!confirm(`⚠️ ${isSeller() ? 'هذه الكمية أكثر مما معك في السيارة' : `هذه الكمية أكثر مما في سيارة ${cn}`}:\n${msg}\n\nهل تريد المتابعة؟`)) return;
       }
     }
     // أسعار ناقصة ببطاقة المادة: منعبّيها بس بعد ما مرقت كل الفحوصات (إذا لغيت الحفظ ما بيتغيّر شي)
@@ -869,7 +869,7 @@ V.invoice = (id, q, view) => {
     review: async () => {
       if (!window.Receipt) return;
       const lines = inv.lines.filter(l => l.item && num(l.qty) > 0).map(l => ({ item: l.item, qty: num(l.qty), price: num(l.price), cp: num(l.cp), ...(l.vn ? { vn: l.vn } : {}) }));
-      if (!lines.length) return toast('ما في مواد بالفاتورة لتراجعها', 1);
+      if (!lines.length) return toast('لا توجد مواد في الفاتورة لمراجعتها', 1);
       const pay = val('pay'), party = val('party');
       const d = { ...inv, id: orig ? orig.id : '', no: orig ? orig.no : 'جديدة', created: orig ? orig.created : Date.now(), date: val('date'), pay, party, cur: inv.cur, rate: inv.cur === 'fx' ? rate() : '',
         discount: num(val('discount')), addition: num(val('addition')), addNote: val('addNote').trim(), note: val('note'), lines, ...(isSeller() && !orig ? { rep: myRep() } : {}) };
@@ -886,14 +886,14 @@ V.invoice = (id, q, view) => {
           <b class="rev-pct">100%</b><button type="button" class="btn" data-z="fit">↺</button>
         </div>
         <div class="rev-wrap"><img class="rev-img" alt="صورة الفاتورة" src="${c.toDataURL('image/png')}"></div>
-        <p class="muted" style="margin:6px 0 0;text-align:center">كبّر وصغّر بإصبعين، أو بالأزرار فوق</p>`);
+        <p class="muted" style="margin:6px 0 0;text-align:center">كبّر وصغّر بإصبعين، أو بالأزرار في الأعلى</p>`);
       revZoom($('#dlg'));
     },
     inc: i => step(i, 1),
     dec: i => step(i, -1),
     rmLine: i => {
       const l = inv.lines[+i]; if (!l) return;
-      const nm = db.items.find(x => x.id === l.item)?.name || 'هالمادة';
+      const nm = db.items.find(x => x.id === l.item)?.name || 'هذه المادة';
       modal('🗑 حذف المادة', `<p style="margin:4px 0;font-size:16px">هل تريد حذف المادة <b>${esc(nm)}</b> من الفاتورة؟</p>`, {
         saveText: 'نعم', closeText: 'لا',
         onSave: () => { if (inv.lines[+i] === l) inv.lines.splice(+i, 1); draw(); },
@@ -901,7 +901,7 @@ V.invoice = (id, q, view) => {
     },
     // ✏️ تعديل بطاقة المادة من جوّا الفاتورة — بلا ما نطلع منها ولا تضيع المواد
     editItem: i => {
-      if (isSeller()) return toast('🔒 تعديل بطاقة المادة (والأسعار) مسكّر بوضع البيّاع — خلّي المدير يعدّلها', 1);
+      if (isSeller()) return toast('🔒 لا يمكن تعديل بطاقة المادة (والأسعار) في وضع البائع — اطلب من المدير تعديلها', 1);
       const l = inv.lines[+i], it = l && db.items.find(x => x.id === l.item); if (!it) return;
       const old = { sellPrice: num(it.sellPrice), buyPrice: num(it.buyPrice), consumerPrice: num(it.consumerPrice) };
       itemForm(it, null, () => {
@@ -918,7 +918,7 @@ V.invoice = (id, q, view) => {
     discard: () => { dropDraft(); leaveGuard = null; route(); },
     more: () => openMore($('#invMore', view).hidden),
     moreDone: () => openMore(false),
-    clearAll: () => { if (inv.lines.length && !confirm('تفريغ الفاتورة ومسح كل المواد اللي فيها؟')) return; dropDraft(); inv.lines = []; leaveGuard = null; route(); },
+    clearAll: () => { if (inv.lines.length && !confirm('تفريغ الفاتورة وحذف كل المواد التي فيها؟')) return; dropDraft(); inv.lines = []; leaveGuard = null; route(); },
     save: () => doSave(false),
     saveNew: () => doSave(true),
     savePrint: () => doSave(false, true),
@@ -936,7 +936,7 @@ V.invoice = (id, q, view) => {
       return sigOf(inv.lines, f) !== baseSig;
     },
     ask: target => {
-      modal('⚠️ الفاتورة لسا ما انحفظت', `<p style="margin:0;font-size:16px">${orig ? 'في تغييرات على هالفاتورة ما انحفظت.' : 'ما بتقدر تطلع من الفاتورة قبل ما تحفظها أو تحذفها.'}</p>`, {
+      modal('⚠️ لم تُحفظ الفاتورة بعد', `<p style="margin:0;font-size:16px">${orig ? 'توجد تغييرات على هذه الفاتورة لم تُحفظ.' : 'لا يمكنك الخروج من الفاتورة قبل حفظها أو حذفها.'}</p>`, {
         extra: `<button type="button" class="btn pri" id="lvSave">💾 ${orig ? 'حفظ التعديلات' : 'حفظ'}</button>
           <button type="button" class="btn red" id="lvDel">${orig ? '↩️ تراجع عن التعديلات' : '🗑 حذف الفاتورة'}</button>`,
       });
@@ -944,7 +944,7 @@ V.invoice = (id, q, view) => {
       $('[data-close]:not(.x)', d).textContent = 'رجوع للفاتورة';
       $('#lvSave', d).onclick = () => { d.close(); doSave(false, false, target); };
       $('#lvDel', d).onclick = () => {
-        if (!orig && !confirm('حذف الفاتورة وكل المواد اللي فيها؟')) return;
+        if (!orig && !confirm('حذف الفاتورة وكل المواد التي فيها؟')) return;
         d.close(); dropDraft(); leaveGuard = null; go(target);
       };
     },

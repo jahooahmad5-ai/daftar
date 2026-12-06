@@ -50,13 +50,13 @@ module.exports = [
       const p = await page(base, { cloud: REP, ls: { daftar_rep_name: 'محمد' } });
       await setup(p);
       const wa = id => p.evaluate(id => waInvoiceText(db.invoices.find(i => i.id === id)), id);
-      assert.match(await wa('a'), /الدفعة: 1,000[\s\S]*الباقي عليكم من هالفاتورة: 2,000/);
+      assert.match(await wa('a'), /الدفعة: 1,000[\s\S]*الباقي عليكم من هذه الفاتورة: 2,000/);
       assert.match(await wa('b'), /الباقي لكم \(زيادة دفعة\): 500/);
       assert.match(await wa('c'), /الفاتورة مدفوعة كاملة/);
       assert.doesNotMatch(await wa('a'), /الحساب القديم|رصيد الحساب/);
       const ra = await receiptText(p, 'a');
-      assert.match(ra, /الباقي عليه من هالفاتورة/); assert.match(ra, /2,000/); assert.doesNotMatch(ra, /الحساب القديم/);
-      assert.match(await receiptText(p, 'b'), /الباقي إله \(زيادة دفعة\)/);
+      assert.match(ra, /الباقي عليه من هذه الفاتورة/); assert.match(ra, /2,000/); assert.doesNotMatch(ra, /الحساب القديم/);
+      assert.match(await receiptText(p, 'b'), /الباقي له \(زيادة دفعة\)/);
       assert.doesNotMatch(await receiptText(p, 'c'), /الباقي/);
       assert.deepStrictEqual(p.errors, []);
     },
@@ -72,7 +72,7 @@ module.exports = [
       await p.fill('[name=payment]', '400'); await p.waitForTimeout(200);
       assert.strictEqual(await p.textContent('#payRest'), 'باقي عليه 600');
       await p.fill('[name=payment]', '1500'); await p.waitForTimeout(200);
-      assert.strictEqual(await p.textContent('#payRest'), 'إله زيادة 500');
+      assert.strictEqual(await p.textContent('#payRest'), 'له زيادة 500');
       assert.deepStrictEqual(p.errors, []);
     },
   },
@@ -104,7 +104,7 @@ module.exports = [
       await p.fill('#ppQ', 'زبون مو موجود'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
       assert.strictEqual(await p.evaluate(() => !!document.querySelector('[data-act=newParty]')), false);
       assert.strictEqual(await p.evaluate(() => db.accounts.length), n0);
-      assert.match(await p.textContent('#toast'), /إضافة زبون جديد مسكّرة/);
+      assert.match(await p.textContent('#toast'), /لا يمكن إضافة زبون جديد/);
       const o = await page(base, { cloud: OWNER });
       await setup(o);
       await o.go('#/invoice/new?type=sale'); await o.waitForTimeout(300);

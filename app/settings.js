@@ -13,17 +13,17 @@ V.settings = (id, q, view) => {
       { k: 'currency', l: 'رمز العملة الأساسية', ph: 'ل.س' }, { k: 'currencyName', l: 'اسم العملة الأساسية (للتفقيط)', ph: 'ليرة سورية' },
       { k: 'currency2', l: 'رمز العملة الثانية', ph: '$' }, { k: 'currency2Name', l: 'اسم العملة الثانية', ph: 'دولار أمريكي' },
       { k: 'rate', l: 'سعر الصرف الحالي (كم ليرة للدولار)', t: 'number', full: 1 },
-      { k: 'showOld', l: 'إظهار المبالغ بالعملة القديمة كمان (قبل حذف الصفرين)', t: 'select', opts: [['1', 'نعم'], ['0', 'لا']] },
+      { k: 'showOld', l: 'إظهار المبالغ بالعملة القديمة أيضاً (قبل حذف الصفرين)', t: 'select', opts: [['1', 'نعم'], ['0', 'لا']] },
       { k: 'oldFactor', l: 'كل ليرة جديدة = كم ليرة قديمة', t: 'number' },
       { k: 'startDate', l: 'تاريخ بداية الفترة المحاسبية', t: 'date', req: 1 },
       { k: 'paperWidth', l: 'عرض ورق الطابعة الحرارية', t: 'select', opts: [['80', '80 مم (3 إنش)'], ['58', '58 مم (2 إنش)']] },
-      { k: 'waMode', l: '🟢 إرسال الفاتورة والسند على واتساب', t: 'select', opts: [['text', '✉️ نص (بيروح دغري على رقم الزبون)'], ['img', '🖼 صورة (بتنفتح محادثة الزبون دغري — بتلصق الصورة وبتبعت)'], ['pdf', '📄 PDF (ملف بجودته الكاملة، الزبون بيفتحه)']] },
-      { k: 'waAutoDirect', l: '📲 الزبون يلي إله رقم ببطاقته', t: 'select', opts: [['1', '⚡ ابعت عالواتساب دغري على رقمه (بلا سؤال)'], ['0', 'اسألني أول مرة لكل زبون']] },
-      { k: 'waAuto', l: '📤 واتساب فواتير وقبوضات المندوب', t: 'select', opts: [['0', 'بس لما المندوب يختار «من موبايل المدير»'], ['1', 'كلها بتروح لصندوق الإرسال عندي لحالها']] },
-      { k: 'printFast', l: 'سرعة طباعة البلوتوث', t: 'select', opts: [['1', '⚡ سريعة (ضعف السرعة)'], ['0', 'عادية (أنعم شوي)']] },
-      { k: 'receiptCp', l: 'عمود سعر المستهلك بالإيصال', t: 'select', opts: [['1', 'يطلع دايماً'], ['0', 'لا يطلع']] },
+      { k: 'waMode', l: '🟢 إرسال الفاتورة والسند على واتساب', t: 'select', opts: [['text', '✉️ نص (يُرسل مباشرة إلى رقم الزبون)'], ['img', '🖼 صورة (تُفتح محادثة الزبون مباشرة — الصق الصورة وأرسلها)'], ['pdf', '📄 PDF (ملف بجودة كاملة يفتحه الزبون)']] },
+      { k: 'waAutoDirect', l: '📲 الزبون الذي له رقم في بطاقته', t: 'select', opts: [['1', '⚡ أرسل عبر واتساب مباشرة إلى رقمه (دون سؤال)'], ['0', 'اسألني أول مرة لكل زبون']] },
+      { k: 'waAuto', l: '📤 واتساب فواتير وقبوضات المندوب', t: 'select', opts: [['0', 'فقط عندما يختار المندوب «من جهاز المدير»'], ['1', 'كلها تذهب إلى صندوق الإرسال لديّ تلقائياً']] },
+      { k: 'printFast', l: 'سرعة طباعة البلوتوث', t: 'select', opts: [['1', '⚡ سريعة (ضعف السرعة)'], ['0', 'عادية (أنعم قليلاً)']] },
+      { k: 'receiptCp', l: 'عمود سعر المستهلك بالإيصال', t: 'select', opts: [['1', 'يظهر دائماً'], ['0', 'لا يظهر']] },
       { k: 'receiptHeader', l: 'سطر تحت اسم المحل بالإيصال (نشاطك، السجل التجاري…)', ph: 'شيبس، مياه، غازية، بسكويت — س.ت 384', t: 'textarea', full: 1 },
-      { k: 'receiptStamp', l: 'ختم الشركة بآخر الإيصال', t: 'select', opts: [['1', 'يطلع'], ['0', 'لا يطلع']] },
+      { k: 'receiptStamp', l: 'ختم الشركة بآخر الإيصال', t: 'select', opts: [['1', 'يظهر'], ['0', 'لا يظهر']] },
       { k: 'receiptFooter', l: 'عبارة أسفل الإيصال', ph: 'صفة البيع من تاجر نصف جملة إلى تاجر مفرق', t: 'textarea', full: 1 },
     ], s)}
     <div class="fld full" style="margin-top:8px"><span>شعار الإيصال (صورة)</span>
@@ -32,14 +32,14 @@ V.settings = (id, q, view) => {
     <div class="form-actions"><button class="btn pri">حفظ الإعدادات</button></div>
   </form>
   <div class="card" id="cloudCard"></div>
-  ${window.Cloud && Cloud.info().admin ? '<div class="card"><h3>👑 صاحب البرنامج</h3><p class="muted">اشتراكات كل المحلات: مين شغّال ومين خلص، وتمديد شهر أو سنة.</p><div class="acts"><a class="btn pri" href="#/admin">👑 الاشتراكات</a></div></div>' : ''}
+  ${window.Cloud && Cloud.info().admin ? '<div class="card"><h3>👑 صاحب البرنامج</h3><p class="muted">اشتراكات كل المحلات: الفعّال منها والمنتهي، وتمديد شهر أو سنة.</p><div class="acts"><a class="btn pri" href="#/admin">👑 الاشتراكات</a></div></div>' : ''}
   <div class="card"><h3>🧑‍💼 نقطة البيع (موبايلات المندوبين)</h3>
-    <p class="muted">📷 <b>الباركود</b>: المندوب بيصوّره بموبايله ← بيوصلك طلب ← بتكبس «تفعيل» ← بتفتح عنده نقطة البيع بس. بلا إيميل ولا كلمة سر.</p>
+    <p class="muted">📷 <b>الباركود</b>: يصوّره المندوب بجهازه ← يصلك طلب ← تضغط «تفعيل» ← تُفتح لديه نقطة البيع فقط. دون إيميل أو كلمة سر.</p>
     <div id="posDevs"></div>
     <div class="acts"><button class="btn pri" data-act="posqr">📷 باركود نقطة البيع لموبايل المندوب</button></div>
   </div>
   <div class="card"><h3>النسخ الاحتياطي</h3>
-    <p class="muted">${window.Cloud && Cloud.info().owner ? 'البيانات محفوظة على هالجهاز وعلى السحابة، وكل يوم بتنعمل نسخة على السحابة لحالها. فيك كمان تنزّل نسخة ملف وتحطها بمكان آمن.' : 'البيانات محفوظة على هذا الجهاز فقط داخل المتصفح. خذ نسخة احتياطية بانتظام واحفظها في مكان آمن، ويمكنك نقلها لجهاز آخر.'}</p>
+    <p class="muted">${window.Cloud && Cloud.info().owner ? 'البيانات محفوظة على هذا الجهاز وعلى السحابة، وتُنشأ نسخة على السحابة تلقائياً كل يوم. ويمكنك أيضاً تنزيل نسخة ملف وحفظها في مكان آمن.' : 'البيانات محفوظة على هذا الجهاز فقط داخل المتصفح. خذ نسخة احتياطية بانتظام واحفظها في مكان آمن، ويمكنك نقلها لجهاز آخر.'}</p>
     <div class="acts"><button class="btn pri" data-act="export">⬇️ تنزيل نسخة احتياطية</button>
     <label class="btn">⬆️ استعادة نسخة<input type="file" id="imp" accept=".json,.txt,application/json,text/plain" hidden></label></div>
     <div id="cloudBk"></div>
@@ -66,7 +66,7 @@ V.settings = (id, q, view) => {
     im.onload = () => {
       const h = 160, w = Math.round(im.width * h / im.height), c = document.createElement('canvas'); c.width = w; c.height = h;
       const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(im, 0, 0, w, h);
-      db.settings.logo = c.toDataURL('image/png'); URL.revokeObjectURL(u); save(); toast('انحفظ الشعار'); route();
+      db.settings.logo = c.toDataURL('image/png'); URL.revokeObjectURL(u); save(); toast('تم حفظ الشعار'); route();
     };
     im.src = u;
   };
@@ -94,10 +94,10 @@ V.settings = (id, q, view) => {
     },
     reset: async () => {
       const cloud = !!(window.Cloud && Cloud.info().company);
-      if (!confirm('مسح كل البيانات نهائياً؟' + (cloud ? '\n\n⚠️ أنت مربوط بالسحابة: رح تنمسح بيانات الشركة من السحابة ومن كل الأجهزة (وموبايل المندوب)!' : ''))) return;
+      if (!confirm('مسح كل البيانات نهائياً؟' + (cloud ? '\n\n⚠️ أنت متصل بالسحابة: ستُحذف بيانات الشركة من السحابة ومن كل الأجهزة (وجهاز المندوب)!' : ''))) return;
       if (prompt('اكتب كلمة: مسح') !== 'مسح') return;
       await snapshotPre();
-      db = seed(); save(); toast('تم المسح — في نسخة «قبل آخر رجوع» بالإعدادات إذا بدك ترجع'); go('#/');
+      db = seed(); save(); toast('تم الحذف — توجد نسخة «قبل آخر استرجاع» في الإعدادات إذا أردت العودة'); go('#/');
     },
   });
 };
@@ -114,7 +114,7 @@ V.settings = (id, q, view) => {
     if (cover) return;
     try { const d = document.getElementById('dlg'); if (d && d.open) d.close(); } catch (e) { /* */ }
     cover = document.createElement('div'); cover.id = 'tabCover';
-    cover.innerHTML = '<div class="tc-box"><div style="font-size:44px">📑</div><b>البرنامج مفتوح بتبويب أو شباك تاني</b><p>هون وقّفناه لحتى ما تختلط البيانات بين الاتنين.</p><button type="button" class="btn pri" id="tcUse">استعمل هون</button></div>';
+    cover.innerHTML = '<div class="tc-box"><div style="font-size:44px">📑</div><b>البرنامج مفتوح في تبويب أو نافذة أخرى</b><p>أُوقف هنا كي لا تختلط البيانات بين النافذتين.</p><button type="button" class="btn pri" id="tcUse">استخدمه هنا</button></div>';
     document.body.appendChild(cover);
     cover.querySelector('#tcUse').onclick = () => {
       ch.postMessage({ t: 'take', id: me, born: Date.now() });

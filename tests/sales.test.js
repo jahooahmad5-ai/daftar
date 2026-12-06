@@ -269,7 +269,7 @@ module.exports = [
       // محاولة الطلعة ← بيضل عالفاتورة وبتطلع نافذة
       await p.go('#/items');
       assert.match(await p.evaluate(() => location.hash), /invoice\/new/);
-      assert.match(await p.text('#dlg'), /لسا ما انحفظت/);
+      assert.match(await p.text('#dlg'), /لم تُحفظ الفاتورة بعد/);
       await p.click('#dlg footer [data-close]'); // رجوع للفاتورة
       assert.strictEqual(await p.locator('.ln-card').count(), 1);
       // حفظ من النافذة ← بينحفظ وبيروح للصفحة المطلوبة
@@ -301,7 +301,7 @@ module.exports = [
       await p.go('#/invoice/new?type=sale'); await p.closePicker();
       assert.strictEqual(await p.locator('.search-wrap [data-act=mic]').count(), 0, 'المايك انشال من جنب البحث');
       await p.click('[data-act=review]'); await p.waitForTimeout(200);
-      assert.match(await p.text('#toast'), /ما في مواد/);
+      assert.match(await p.text('#toast'), /لا توجد مواد/);
       await p.evaluate(() => InvHook.setParty('c1'));
       await p.fill('#scanIn', 'سكر'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
       await p.click('[data-act=more]'); await p.fill('[name=payment]', '300'); await p.dispatchEvent('[name=payment]', 'input'); await p.click('[data-act=moreDone]');
@@ -548,7 +548,7 @@ module.exports = [
       await p.evaluate(() => { window.__deny = true; });
       await p.click('#bcScan'); await p.waitForTimeout(400);
       assert.strictEqual(await p.evaluate(() => document.getElementById('scanDlg').open), true);
-      assert.match(await p.text('#scanDlg'), /مش مسموحله يستعمل الكاميرا/);
+      assert.match(await p.text('#scanDlg'), /غير مسموح له باستخدام الكاميرا/);
       await p.click('#scanOk'); await p.waitForTimeout(150);
       assert.strictEqual(await p.evaluate(() => document.getElementById('scanDlg').open), false);
       await p.click('#dlg footer .btn.pri'); await p.waitForTimeout(300);
@@ -575,7 +575,7 @@ module.exports = [
       // نفس الباركود للمادة وللنوع ← ممنوع
       await p.fill('#dlg [name=variants]', 'ويفر شوكولا = 5550000000001\nكيك فانيلا');
       await p.click('#dlg footer .btn.pri'); await p.waitForTimeout(150);
-      assert.match(await p.text('#toast'), /سوا/);
+      assert.match(await p.text('#toast'), /معاً/);
       await p.fill('#dlg [name=variants]', 'ويفر شوكولا = 6291111111111\nكيك فانيلا');
       // الكاميرا: كبسة على سطر «كيك فانيلا» وبعدين مسح
       await p.click('#dlg [name=variants]');

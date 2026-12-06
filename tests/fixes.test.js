@@ -155,7 +155,7 @@ module.exports = [
       await p.go('#/voucher/v1');
       await p.fill('[name=amount]', '900'); await p.dispatchEvent('[name=amount]', 'input');
       await p.go('#/vouchers');
-      assert.match(await dlgTitle(), /السند لسا ما انحفظ/);
+      assert.match(await dlgTitle(), /لم يُحفظ السند بعد/);
       assert.match(p.url(), /#\/voucher\/v1/, 'لسا عالسند لحتى تختار');
       await p.click('#lvDel'); await p.waitForTimeout(300);
       assert.match(p.url(), /#\/vouchers$/);
@@ -171,7 +171,7 @@ module.exports = [
       await p.go('#/voucher/new?type=receipt');
       await p.fill('[name=amount]', '300'); await p.dispatchEvent('[name=amount]', 'input');
       await p.go('#/vouchers');
-      assert.match(await dlgTitle(), /السند لسا ما انحفظ/);
+      assert.match(await dlgTitle(), /لم يُحفظ السند بعد/);
       await p.click('#lvDel'); await p.waitForTimeout(300);
       assert.deepStrictEqual(p.errors, []);
     },

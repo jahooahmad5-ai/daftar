@@ -12,7 +12,7 @@ module.exports = [
     fn: async base => {
       const p = await page(base, { cloud: OWNER, cloudOpts: { companies: CO(inDays(2.5)) } });
       await p.evaluate(() => Cloud.sync(true)); await p.go('#/');
-      assert.match(await p.$eval('#subBar', e => e.innerText), /باقي 3 أيام/);
+      assert.match(await p.$eval('#subBar', e => e.innerText), /بقي 3 أيام/);
       await p.evaluate(() => { db.items.push({ id: 'okIt', name: 'سكر' }); save(); });
       for (let i = 0; i < 20 && !p.cloud.pushed.some(x => x.id === 'okIt'); i++) { await p.evaluate(() => Cloud.sync(true)); await p.waitForTimeout(150); }
       assert.ok(p.cloud.pushed.some(x => x.id === 'okIt'), 'لازم يرتفع');
@@ -31,7 +31,7 @@ module.exports = [
       // محاولة إضافة مادة
       await p.evaluate(() => { db.items.push({ id: 'new1', name: 'جديد' }); save(); });
       await p.waitForSelector('#subStop');
-      assert.match(await p.$eval('#subStop', e => e.innerText), /ما انحفظ/);
+      assert.match(await p.$eval('#subStop', e => e.innerText), /لم يُحفظ/);
       await Promise.all([p.waitForNavigation(), p.click('#subOk')]);
       await p.waitForTimeout(500);
       assert.strictEqual(await p.evaluate(() => db.items.some(i => i.id === 'new1')), false, 'التعديل ما انحفظ');
@@ -64,9 +64,9 @@ module.exports = [
       await p.evaluate(() => Cloud.sync(true)); await p.go('#/settings');
       await p.click('a[href="#/admin"]'); await p.waitForSelector('[data-id=c2]');
       const t = await p.text();
-      assert.match(t, /3 محل — 2 شغّال، 1 خلص/);
-      assert.match(t, /محل التجربة[\s\S]*باقي 10 يوم/);
-      assert.match(t, /محل خالص[\s\S]*خلص/);
+      assert.match(t, /3 محل — 2 فعّال، 1 منتهٍ/);
+      assert.match(t, /محل التجربة[\s\S]*بقي 10 يوم/);
+      assert.match(t, /محل خالص[\s\S]*انتهى/);
       await p.click('[data-id=c2] [data-add="12"]'); await p.waitForTimeout(400);
       const s = p.cloud.adminSets.pop();
       assert.strictEqual(s.p_company, 'c2');
@@ -83,14 +83,14 @@ module.exports = [
       const p = await page(base, { cloud: null, hash: '#/', cloudOpts: { companies: [] } });
       // الموبايل كان عليه محل تاني (طلع منه بس بياناته لسا عالموبايل)
       await p.evaluate(() => { db.items.push({ id: 'oldShop', name: 'مادة محل تاني' }); db.accounts.push({ id: 'oldCust', code: '112099', name: 'زبون محل تاني', type: 'asset', parent: 'customers', group: false }); save(); });
-      assert.match(await p.text(), /البرنامج مقفول/);
+      assert.match(await p.text(), /البرنامج مقفل/);
       await p.fill('[name=email]', 'new@shop.test'); await p.fill('[name=password]', '123456');
       await p.click('#cUp'); await p.waitForSelector('#cNewBox:not([hidden])');
       await p.click('#cNew'); await p.waitForTimeout(200);
-      assert.match(await p.text(), /البرنامج مقفول/, 'بلا اسم ما بيكمّل');
+      assert.match(await p.text(), /البرنامج مقفل/, 'بلا اسم ما بيكمّل');
       await p.fill('[name=cname]', 'محل الأمل');
       await p.click('#cNew'); await p.waitForTimeout(1200);
-      assert.doesNotMatch(await p.text(), /البرنامج مقفول/);
+      assert.doesNotMatch(await p.text(), /البرنامج مقفل/);
       assert.strictEqual(await p.evaluate(() => [Cloud.info().owner, db.settings.company]).then(x => x.join('|')), 'true|محل الأمل');
       assert.ok(p.cloud.pushed.some(x => x.kind === 'settings'), 'إعدادات المحل ارتفعت');
       assert.ok(!p.cloud.pushed.some(x => x.id === 'oldShop' || x.id === 'oldCust'), 'ولا شي من المحل التاني بيرتفع');

@@ -43,8 +43,8 @@ input[type=range]{flex:1;min-width:120px}
 <header><h1>🖨 طباعة سريعة</h1><span class="pill" id="pill">…</span></header>
 <main>
   <section class="card">
-    <h2>✍️ الكلام<span class="sp"></span><button class="btn sm" id="pasteBtn">📋 لصق</button><button class="btn sm red" id="clrTxt">مسح</button></h2>
-    <textarea id="txt" placeholder="الصق هون الرسالة من الواتس، أو اكتب أي شي بدك تطبعه"></textarea>
+    <h2>✍️ النص<span class="sp"></span><button class="btn sm" id="pasteBtn">📋 لصق</button><button class="btn sm red" id="clrTxt">مسح</button></h2>
+    <textarea id="txt" placeholder="الصق هنا الرسالة من واتساب، أو اكتب أي شيء تريد طباعته"></textarea>
     <div class="row">
       <label class="lb">حجم الخط</label>
       <div class="seg" id="size"><button data-v="22">صغير</button><button data-v="28" class="on">وسط</button><button data-v="36">كبير</button><button data-v="46">كبير جداً</button></div>
@@ -56,24 +56,24 @@ input[type=range]{flex:1;min-width:120px}
   </section>
 
   <section class="card">
-    <h2>🖼 صورة<span class="sp"></span><button class="btn sm" id="pickImg">اختار صورة</button><button class="btn sm red" id="clrImg" hidden>شيلها</button></h2>
+    <h2>🖼 صورة<span class="sp"></span><button class="btn sm" id="pickImg">اختيار صورة</button><button class="btn sm red" id="clrImg" hidden>إزالة</button></h2>
     <input type="file" id="file" accept="image/*" hidden>
-    <div id="imgBox" class="muted">سكرين شوت أو صورة من الواتس (طلبية، فاتورة، ورقة…)</div>
+    <div id="imgBox" class="muted">لقطة شاشة أو صورة من واتساب (طلبية، فاتورة، ورقة…)</div>
     <div class="row" id="imgOpts" hidden>
-      <div class="seg" id="mode"><button data-v="text" class="on">كتابة (أوضح)</button><button data-v="photo">صورة (تدرّج)</button></div>
-      <label class="lb">الغمق</label><input type="range" id="dark" min="90" max="220" value="160">
+      <div class="seg" id="mode"><button data-v="text" class="on">نص (أوضح)</button><button data-v="photo">صورة (تدرّج رمادي)</button></div>
+      <label class="lb">درجة الغمق</label><input type="range" id="dark" min="90" max="220" value="160">
     </div>
   </section>
 
   <section class="card">
-    <h2>👀 هيك رح تطلع<span class="sp"></span><span class="muted" id="paperLbl"></span></h2>
+    <h2>👀 هكذا ستظهر<span class="sp"></span><span class="muted" id="paperLbl"></span></h2>
     <div class="prev"><canvas id="cv" width="576" height="60"></canvas></div>
   </section>
-  <p class="muted" style="text-align:center">مع البرنامج بنفس الطابعة — <a href="../">رجوع للبرنامج</a> · <a href="#" id="pickPrn">اختيار طابعة تانية</a> · <a href="#" id="paperBtn">عرض الورق</a></p>
+  <p class="muted" style="text-align:center">مع البرنامج على الطابعة نفسها — <a href="../">العودة إلى البرنامج</a> · <a href="#" id="pickPrn">اختيار طابعة أخرى</a> · <a href="#" id="paperBtn">عرض الورق</a></p>
 </main>
 <div class="bar">
   <select id="copies" aria-label="عدد النسخ"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
-  <button class="btn go" id="go">🖨 اطبع</button>
+  <button class="btn go" id="go">🖨 طباعة</button>
 </div>
 <div id="msg"></div>
 
@@ -101,19 +101,19 @@ $('#dark').oninput = e => { st.dark = +e.target.value; render(); };
 $('#txt').oninput = () => render();
 $('#clrTxt').onclick = () => { $('#txt').value = ''; render(); };
 $('#pasteBtn').onclick = async () => {
-  try { const t = await navigator.clipboard.readText(); if (t) { $('#txt').value = t; render(); } else msg('الحافظة فاضية'); }
-  catch (e) { msg('اضغط مطوّلاً على الخانة واختار «لصق»', 1); $('#txt').focus(); }
+  try { const t = await navigator.clipboard.readText(); if (t) { $('#txt').value = t; render(); } else msg('الحافظة فارغة'); }
+  catch (e) { msg('اضغط مطوّلاً على الخانة واختر «لصق»', 1); $('#txt').focus(); }
 };
 $('#paperBtn').onclick = e => { e.preventDefault(); LS.set('quickprint-paper', paper() === '80' ? '58' : '80'); render(); msg('عرض الورق: ' + paper() + ' مم'); };
 
 /* ---------- الصورة ---------- */
 $('#pickImg').onclick = () => $('#file').click();
 $('#file').onchange = e => { const f = e.target.files[0]; if (f) setImage(f); e.target.value = ''; };
-$('#clrImg').onclick = () => { st.img = null; $('#imgBox').innerHTML = 'سكرين شوت أو صورة من الواتس (طلبية، فاتورة، ورقة…)'; $('#imgOpts').hidden = $('#clrImg').hidden = true; render(); };
+$('#clrImg').onclick = () => { st.img = null; $('#imgBox').innerHTML = 'لقطة شاشة أو صورة من واتساب (طلبية، فاتورة، ورقة…)'; $('#imgOpts').hidden = $('#clrImg').hidden = true; render(); };
 function setImage(blob) {
   const url = URL.createObjectURL(blob), im = new Image();
   im.onload = () => { st.img = im; $('#imgBox').innerHTML = ''; const t = new Image(); t.src = url; $('#imgBox').appendChild(t); $('#imgOpts').hidden = $('#clrImg').hidden = false; render(); };
-  im.onerror = () => msg('ما قدرت افتح الصورة', 1);
+  im.onerror = () => msg('تعذّر فتح الصورة', 1);
   im.src = url;
 }
 
@@ -271,7 +271,7 @@ const ready = () => !!(ch && dev && dev.gatt.connected);
 async function findChar(server) {
   for (const sv of await server.getPrimaryServices())
     for (const c of await sv.getCharacteristics()) if (c.properties.writeWithoutResponse || c.properties.write) return c;
-  throw new Error('ما لقيت قناة كتابة بالطابعة');
+  throw new Error('لم يُعثر على قناة كتابة في الطابعة');
 }
 async function quiet(d, ms, watch) {
   try { ch = await findChar(await wait(d.gatt.connect(), ms)); dev = d; return true; } catch (e) { /* */ }
@@ -294,7 +294,7 @@ async function remembered() {
 }
 function pill() {
   const known = LS.get('daftar-printer-name');
-  $('#pill').textContent = !navigator.bluetooth ? '⚠️ افتحها على Chrome' : ready() ? '🟢 ' + (dev.name || 'الطابعة') + ' متصلة' : known ? '⚪ ' + known : '⚪ ما في طابعة';
+  $('#pill').textContent = !navigator.bluetooth ? '⚠️ افتحها في Chrome' : ready() ? '🟢 ' + (dev.name || 'الطابعة') + ' متصلة' : known ? '⚪ ' + known : '⚪ لا توجد طابعة';
 }
 let warming = null;
 function warm() {
@@ -325,21 +325,21 @@ async function send(data, onProg) {
   }
 }
 async function doPrint(pick) {
-  if (!navigator.bluetooth) return msg('البلوتوث من المتصفح بيشتغل بس على Chrome', 1);
-  if (!$('#txt').value.trim() && !st.img) return msg('ما في شي للطباعة — الصق كلام أو اختار صورة', 1);
+  if (!navigator.bluetooth) return msg('البلوتوث من المتصفح يعمل في Chrome فقط', 1);
+  if (!$('#txt').value.trim() && !st.img) return msg('لا يوجد شيء للطباعة — الصق نصاً أو اختر صورة', 1);
   const b = $('#go'); b.disabled = true;
   try {
-    b.textContent = '🔵 عم يتصل…';
+    b.textContent = '🔵 جارٍ الاتصال…';
     const conn = connect(pick); conn.catch(() => {});
     const data = escpos(build(), +$('#copies').value || 1);
     await conn;
-    await send(data, p => (b.textContent = `🖨 عم يطبع… ${Math.round(p * 100)}%`));
-    msg('✅ انطبعت');
+    await send(data, p => (b.textContent = `🖨 جارٍ الطباعة… ${Math.round(p * 100)}%`));
+    msg('✅ تمت الطباعة');
   } catch (e) {
     ch = null;
-    msg(e && e.name === 'NotFoundError' ? 'ما اخترت طابعة' : '❌ ما زبطت الطباعة: ' + ((e && e.message) || e), 1);
+    msg(e && e.name === 'NotFoundError' ? 'لم تختر طابعة' : '❌ تعذّرت الطباعة: ' + ((e && e.message) || e), 1);
   }
-  b.disabled = false; b.textContent = '🖨 اطبع'; pill();
+  b.disabled = false; b.textContent = '🖨 طباعة'; pill();
 }
 $('#go').onclick = () => doPrint(false);
 $('#pickPrn').onclick = e => { e.preventDefault(); doPrint(true); };

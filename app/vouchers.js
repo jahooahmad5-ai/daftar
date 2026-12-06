@@ -57,7 +57,7 @@ V.voucher = (id, q, view) => {
       <div class="vp-top"><span class="vp-no">${orig ? `رقم <b>${esc(no)}</b>` : `<b>${custMode ? 'دفعة جديدة' : 'سند جديد'}</b>`}</span><input name="date" type="date" value="${esc(v.date)}" aria-label="التاريخ"></div>
       <small class="vp-lbl">${custMode ? 'الزبون' : isR ? 'استلمنا من' : 'دفعنا إلى'}</small>
       <div class="vp-acc">
-        <button type="button" class="vp-name" data-act="pick">${a ? `<i>${esc((a.name || '؟').trim().charAt(0))}</i><span>${esc(a.name)}</span>` : `<i>👤</i><span class="muted">${custMode ? 'اختار الزبون…' : 'اختار الحساب…'}</span>`}</button>
+        <button type="button" class="vp-name" data-act="pick">${a ? `<i>${esc((a.name || '؟').trim().charAt(0))}</i><span>${esc(a.name)}</span>` : `<i>👤</i><span class="muted">${custMode ? 'اختر الزبون…' : 'اختر الحساب…'}</span>`}</button>
         <button type="button" class="vp-ic" data-act="more" aria-label="عمليات أخرى">⋯</button>
       </div>
       <small class="vp-lbl">المبلغ</small>
@@ -71,9 +71,9 @@ V.voucher = (id, q, view) => {
       <input name="note" class="vp-in" placeholder="📝 ملاحظات (اختياري)" value="${esc(v.note || '')}">
       ${boxes.length > 1 ? `<select name="cashAcc" class="vp-in">${boxes.map(bx => `<option value="${bx.id}"${v.cashAcc === bx.id ? ' selected' : ''}>💰 ${isR ? 'إلى' : 'من'}: ${esc(bx.name)}</option>`).join('')}</select>` : ''}
       <button type="button" class="vp-save" data-act="save">💾 ${orig ? 'حفظ التعديلات' : custMode ? 'حفظ الدفعة' : 'حفظ السند'}</button>
-      ${orig ? '' : '<button type="button" class="vp-save wa" data-act="saveWa">💾 حفظ وإرسال عالواتساب 🟢</button>'}
+      ${orig ? '' : '<button type="button" class="vp-save wa" data-act="saveWa">💾 حفظ وإرسال عبر واتساب 🟢</button>'}
       <div class="vp-acts">
-        ${orig ? `<button type="button" class="wa" data-act="wa">🟢 إرسال عالواتساب</button><button type="button" data-act="share">📤 مشاركة وطباعة</button><button type="button" data-act="another">🆕 ${custMode ? 'دفعة جديدة' : 'سند جديد'}</button>` : ''}
+        ${orig ? `<button type="button" class="wa" data-act="wa">🟢 إرسال عبر واتساب</button><button type="button" data-act="share">📤 مشاركة وطباعة</button><button type="button" data-act="another">🆕 ${custMode ? 'دفعة جديدة' : 'سند جديد'}</button>` : ''}
         ${orig ? '<button type="button" class="red" data-act="del">🗑 حذف</button>' : ''}
       </div>
     </div>
@@ -83,7 +83,7 @@ V.voucher = (id, q, view) => {
         <i class="${m.amt >= 0 ? 'down' : 'up'}">${m.amt >= 0 ? '↑' : '↓'}</i>
         <span class="vp-mv-t"><b>${esc(m.label)} <small>#${esc(m.no)}</small></b><small>${esc(m.date)}${m.note ? ' · ' + esc(m.note) : ''}</small></span>
         <span class="vp-mv-a ${m.amt >= 0 ? 'down' : 'up'}">${m.amt > 0 ? '+' : ''}${fmt(m.amt)}</span>
-      </button>`).join('') : '<p class="muted" style="text-align:center">ما في حركات</p>'}</div>
+      </button>`).join('') : '<p class="muted" style="text-align:center">لا توجد حركات</p>'}</div>
 ` : ''}
     </div>`;
     const am = $('[name=amount]', view), cu = $('[name=cur]', view), rt = $('[name=rate]', view), old = $('#vpOld', view);
@@ -96,7 +96,7 @@ V.voucher = (id, q, view) => {
     upd();
   };
   const pick = () => {
-    modal('👤 اختار الحساب', `<input class="search" id="ppQ" placeholder="🔎 ابحث بالاسم أو الهاتف" autocomplete="off" style="margin-bottom:8px">
+    modal('👤 اختر الحساب', `<input class="search" id="ppQ" placeholder="🔎 ابحث بالاسم أو الهاتف" autocomplete="off" style="margin-bottom:8px">
       <div id="ppList" class="pp-list">${others.map(a => `<button type="button" class="pp-item" data-id="${a.id}" data-name="${esc(normAr((a.name || '') + ' ' + (a.phone || '')))}"><b>${esc(a.name)}</b>${a.phone ? `<small>${esc(a.phone)}</small>` : ''}</button>`).join('')}</div>`);
     const d = $('#dlg'), qq = $('#ppQ', d);
     qq.oninput = () => { const t = normAr(qq.value.trim()); $$('.pp-item', d).forEach(b => (b.style.display = !t || b.dataset.name.includes(t) ? '' : 'none')); };
@@ -107,33 +107,33 @@ V.voucher = (id, q, view) => {
   const sendWa = d => (isSeller() ? repWaAsk('vouchers', d) : waSendDoc('vouchers', d));
   const doSave = (andWa, target) => {
     const amount = r2(num(v.amount)), R = num(v.rate);
-    if (!accId) { toast('اختار الحساب', 1); return pick(); }
+    if (!accId) { toast('اختر الحساب', 1); return pick(); }
     if (amount <= 0) return toast('أدخل مبلغاً صحيحاً', 1);
     if (v.cur === 'fx' && R <= 0) return toast('أدخل سعر الصرف', 1);
-    if (!v.cashAcc) return toast('ما في صندوق', 1);
+    if (!v.cashAcc) return toast('لا يوجد صندوق', 1);
     const o = { date: v.date, amount, acc: accId, cashAcc: v.cashAcc, note: v.note || '', cur: v.cur, rate: v.cur === 'fx' ? R : '' };
     let sv = orig;
     // تغيّر نوع السند (قبض ↔ دفع): بياخد رقم جديد من سلسلة النوع الجديد (حتى ما يتكرر)
     if (orig) { const nt = orig.type !== type; if (nt) { delete orig.nl; } Object.assign(orig, o, { type }, nt ? newNo(type) : {}); }
     else db.vouchers.push(sv = { id: uid(), type, ...newNo(type), created: Date.now(), ...o });
-    save(); toast(`✅ انحفظ ${type === 'receipt' ? 'سند القبض' : 'سند الدفع'} رقم ${sv.no}`);
+    save(); toast(`✅ حُفظ ${type === 'receipt' ? 'سند القبض' : 'سند الدفع'} رقم ${sv.no}`);
     leaveGuard = null;
     go(target || '#/voucher/' + sv.id + (custMode ? '?mode=cust' : ''));
     if (andWa) sendWa(sv);
   };
   onAct(view, {
-    type: t => { if (orig && orig.type !== t && type === orig.type && !confirm('تغيير نوع السند؟ (بياخد رقم جديد)')) return; type = t; reserveNo(t); draw(); },
+    type: t => { if (orig && orig.type !== t && type === orig.type && !confirm('تغيير نوع السند؟ (سيأخذ رقماً جديداً)')) return; type = t; reserveNo(t); draw(); },
     reset: () => go('#/voucher/new?type=' + type + mq + (accId ? '&acc=' + accId : '')),
     pick, save: () => doSave(false), saveWa: () => doSave(true),
-    wa: () => (orig ? sendWa(orig) : toast('احفظ السند أول', 1)),
+    wa: () => (orig ? sendWa(orig) : toast('احفظ السند أولاً', 1)),
     stmt: () => (accId ? go('#/report/statement?acc=' + accId) : pick()),
     more: () => {
       const a = acc(accId); if (!a) return pick();
       modal('⋯ عمليات أخرى — ' + a.name, `<div class="share-grid">
         <button type="button" data-m="stmt">📄 كشف حساب</button>
-        <button type="button" data-m="wa">💬 رصيده عالواتساب</button>
+        <button type="button" data-m="wa">💬 رصيده عبر واتساب</button>
         ${isUnder(a.id, 'customers') ? '<button type="button" data-m="debt">💳 إضافة دين</button>' : ''}
-        <button type="button" data-m="pick">👤 حساب تاني</button></div>`);
+        <button type="button" data-m="pick">👤 حساب آخر</button></div>`);
       const d = $('#dlg');
       $$('[data-m]', d).forEach(b => (b.onclick = () => {
         d.close(); const m = b.dataset.m;
@@ -144,7 +144,7 @@ V.voucher = (id, q, view) => {
       }));
     },
     calc: () => { $('[name=amount]', view).focus(); if (window.Calc) Calc.toggle(); },
-    share: () => (orig ? voucherPrintAsk(orig) : toast('احفظ السند أول', 1)),
+    share: () => (orig ? voucherPrintAsk(orig) : toast('احفظ السند أولاً', 1)),
     another: () => go('#/voucher/new?type=' + type + mq),
     del: () => { if (!confirm('حذف السند؟')) return; db.vouchers = db.vouchers.filter(x => x.id !== orig.id); save(); toast('تم الحذف'); leaveGuard = null; go('#/vouchers'); },
     settle: () => settleDebt(accId),
@@ -160,9 +160,9 @@ V.voucher = (id, q, view) => {
       return sigV({ ...v, acc: accId, type }) !== sigV(orig);
     },
     ask: target => {
-      modal('⚠️ السند لسا ما انحفظ', `<p style="margin:0;font-size:16px">${orig ? 'في تغييرات على هالسند ما انحفظت.' : 'كتبت سند وما حفظته.'}</p>`, {
+      modal('⚠️ لم يُحفظ السند بعد', `<p style="margin:0;font-size:16px">${orig ? 'توجد تغييرات على هذا السند لم تُحفظ.' : 'كتبت سنداً ولم تحفظه.'}</p>`, {
         extra: `<button type="button" class="btn pri" id="lvSave">💾 ${orig ? 'حفظ التعديلات' : 'حفظ'}</button>
-          <button type="button" class="btn red" id="lvDel">${orig ? '↩️ تراجع عن التعديلات' : '🗑 ما بدي ياه'}</button>`,
+          <button type="button" class="btn red" id="lvDel">${orig ? '↩️ تراجع عن التعديلات' : '🗑 لا أريده'}</button>`,
       });
       const d = $('#dlg');
       $('[data-close]:not(.x)', d).textContent = 'رجوع للسند';
@@ -212,7 +212,7 @@ function voucherForm(v, type, preAcc, back) {
   };
   f.oninput = f.onchange = upd; upd(); amountOldHint(f);
   if (v) {
-    $('#vDel').onclick = () => { if (isSeller()) return toast('🔒 الحذف مسكّر بوضع البيّاع', 1); if (!confirm('حذف السند؟')) return; db.vouchers = db.vouchers.filter(x => x.id !== v.id); save(); $('#dlg').close(); route(); };
+    $('#vDel').onclick = () => { if (isSeller()) return toast('🔒 الحذف غير متاح في وضع البائع', 1); if (!confirm('حذف السند؟')) return; db.vouchers = db.vouchers.filter(x => x.id !== v.id); save(); $('#dlg').close(); route(); };
     $('#vPrint').onclick = () => { $('#dlg').close(); printDoc(voucherHtml(v)); };
     const bt = $('#vBt'); if (bt) bt.onclick = () => { $('#dlg').close(); Receipt.printDirect(v); };
     $('#vRc').onclick = () => { $('#dlg').close(); Receipt.open(v); };
@@ -253,8 +253,8 @@ function amountOldHint(f) {
 }
 // طباعة السند: بلوتوث مباشر (إيصال حراري بالجديد والقديم) أو طرق تانية
 function voucherPrintAsk(v, fresh) {
-  const f = modal((fresh ? '✓ انحفظ ' : '') + (v.type === 'receipt' ? 'سند قبض' : 'سند دفع') + ' رقم ' + v.no, voucherHtml(v),
-    { extra: `<button type="button" class="btn wa" id="vWa">🟢 واتساب</button>${navigator.bluetooth ? '<button type="button" class="btn pri" id="vBt">🔵 طباعة بلوتوث</button>' : ''}<button type="button" class="btn${navigator.bluetooth ? '' : ' pri'}" id="vRc">🧾 إيصال (طرق تانية)</button><button type="button" class="btn" id="vA4">🖨 A4</button>` });
+  const f = modal((fresh ? '✓ حُفظ ' : '') + (v.type === 'receipt' ? 'سند قبض' : 'سند دفع') + ' رقم ' + v.no, voucherHtml(v),
+    { extra: `<button type="button" class="btn wa" id="vWa">🟢 واتساب</button>${navigator.bluetooth ? '<button type="button" class="btn pri" id="vBt">🔵 طباعة بلوتوث</button>' : ''}<button type="button" class="btn${navigator.bluetooth ? '' : ' pri'}" id="vRc">🧾 إيصال (طرق أخرى)</button><button type="button" class="btn" id="vA4">🖨 A4</button>` });
   const bt = $('#vBt', f); if (bt) bt.onclick = () => { $('#dlg').close(); Receipt.printDirect(v); };
   $('#vRc', f).onclick = () => { $('#dlg').close(); Receipt.open(v); };
   $('#vA4', f).onclick = () => { $('#dlg').close(); printDoc(voucherHtml(v)); };
@@ -271,7 +271,7 @@ function sellerReceipt(preAcc) {
     { k: 'cur', l: 'العملة', t: 'select', opts: curOpts() },
     { k: 'rate', l: `سعر الصرف (${cur()} لكل 1 ${FX().sym})`, t: 'number' },
     { k: 'note', l: 'البيان', full: 1 },
-  ], { cur: 'base', rate: db.settings.rate || '', acc: preAcc || '' }) + `<p class="muted">💰 بتنزل بـ: <b>${esc(box.name)}</b></p>`, {
+  ], { cur: 'base', rate: db.settings.rate || '', acc: preAcc || '' }) + `<p class="muted">💰 تُسجَّل في: <b>${esc(box.name)}</b></p>`, {
     saveText: 'حفظ القبض',
     onSave: d => {
       const amount = r2(num(d.amount)), R = num(d.rate);
@@ -281,7 +281,7 @@ function sellerReceipt(preAcc) {
       const rp = myRep();
       const v = { id: uid(), type: 'receipt', ...newNo('receipt@' + rp), date: today(), acc: d.acc, cashAcc: box.id, amount, cur: d.cur, rate: d.cur === 'fx' ? R : '', note: d.note || '', rep: rp, created: Date.now() };
       if (db.settings.waAuto === '1') v.waReq = Date.now();
-      db.vouchers.push(v); save(); toast('✓ انحفظ سند القبض');
+      db.vouchers.push(v); save(); toast('✓ حُفظ سند القبض');
       setTimeout(() => { route(); voucherPrintAsk(v, true); }, 50);
     },
   });

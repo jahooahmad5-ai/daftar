@@ -75,7 +75,7 @@ const Voice = (() => {
     // تنقّل
     const NAV = [[/^(الرئيسيه|الصفحه الرئيسيه|الشاشه الرئيسيه)$/, '#/'], [/^(المواد|المستودع|البضاعه)$/, '#/items'], [/^(العملاء|الزبائن|الزباين)$/, '#/parties?t=c'],
       [/^(الموردين|الموردون)$/, '#/parties?t=s'], [/^(التقارير)$/, '#/reports'], [/^(الفواتير)$/, '#/invoices'], [/^(السندات)$/, '#/vouchers'], [/^(الاعدادات)$/, '#/settings'], [/^(المجموعات)$/, '#/groups']];
-    for (const [re, h] of NAV) if (re.test(n)) return go(h), say('فتحت ' + raw);
+    for (const [re, h] of NAV) if (re.test(n)) return go(h), say('تم فتح ' + raw);
 
     // فاتورة جديدة
     let m = n.match(/^(?:فاتوره|فتوره)\s*(مبيع|بيع|شراء|شرا|مشتريات|مرتجع مبيع|مرتجع شراء)?\s*(?:جديده)?\s*(.*)$/);
@@ -111,8 +111,8 @@ const Voice = (() => {
       if (/^(احفظ|حفظ|خلص|سجل|احفظها)/.test(n)) { InvHook.save(); return; }
       // «عدد 5» / «العدد تلاتة» / «خليه 4» ← يغيّر كمية آخر مادة
       m = N(t).match(/^(?:عدد|العدد|الكميه|كميه|كمية|خلي العدد|خليه|خليها|خليهم|صلح العدد)\s*(\d+(?:\.\d+)?)$/) || N(t).match(/^(\d+(?:\.\d+)?)$/);
-      if (m) { const it = InvHook.setQty(+m[1]); return it ? say(it.base ? `${it.name}: ${fmt(it.base)} + ${fmt(+m[1])} = ${fmt(it.total)}` : `${it.name} × ${fmt(+m[1])}`) : say('ما في مادة بالفاتورة لغيّر عددها', 1); }
-      if (/^(امسح|احذف|شيل)\s*(اخر|آخر)/.test(n)) { InvHook.undo(); return say('شلت آخر مادة'); }
+      if (m) { const it = InvHook.setQty(+m[1]); return it ? say(it.base ? `${it.name}: ${fmt(it.base)} + ${fmt(+m[1])} = ${fmt(it.total)}` : `${it.name} × ${fmt(+m[1])}`) : say('لا توجد مادة في الفاتورة لتغيير عددها', 1); }
+      if (/^(امسح|احذف|شيل)\s*(اخر|آخر)/.test(n)) { InvHook.undo(); return say('حُذفت آخر مادة'); }
       if (/^(دفعه|دفعة|دفع|واصل|مقبوض)/.test(n)) { const v = /\d/.test(raw) && /مليون|الف|ألف/.test(raw) ? OrderPaste.parseMoney(raw) : (firstNum(t) || OrderPaste.parseMoney(raw)); const old = oldOn() && (v >= 100000 || /قديم/.test(n)); const base = old ? v / oldF() : v; InvHook.setPay(r2(base)); return say(`دفعة ${fmt(base)}${old ? ` (بالقديم ${fmt(v)})` : ''}`); }
       m = N(t).match(/^(?:حسم|خصم|اخصم|حسملو|حسملها)\s*(?:مبلغ)?\s*(\d+(?:\.\d+)?)\s*(?:ليره|ل\.?س)?$/);
       if (m) { InvHook.setAdj('discount', +m[1]); return say('حسم ' + fmt(+m[1])); }
@@ -127,21 +127,21 @@ const Voice = (() => {
     if (pl && pl.kind === 'item') { pending = { line: t, raw }; go('#/invoice/new?type=sale'); return; }
     const a = findParty(n);
     if (a) { showBal(a); return; }
-    say('ما فهمت: «' + raw + '»', 1);
+    say('لم أفهم: «' + raw + '»', 1);
   }
 
   /* ---------- لما ما يعرف الاسم: بيسألك شو هو وبيحفظه ---------- */
   function pick(title, list, label, sub) {
     return new Promise(done => {
       let chosen = null;
-      modal(title, `<input class="search" id="pkQ" placeholder="🔎 دوّر…" style="width:100%;margin-bottom:8px">
+      modal(title, `<input class="search" id="pkQ" placeholder="🔎 بحث…" style="width:100%;margin-bottom:8px">
         <div id="pkL" class="pk-list"></div>
-        <p class="muted" style="font-size:13px;margin:8px 0 0">${sub || 'اختار الصح، والبرنامج بيحفظ هالتسمية للمرة الجاية.'}</p>`);
+        <p class="muted" style="font-size:13px;margin:8px 0 0">${sub || 'اختر الصحيح، وسيحفظ البرنامج هذه التسمية للمرة القادمة.'}</p>`);
       const d = $('#dlg'), L = $('#pkL', d), Q = $('#pkQ', d);
       const draw = () => {
         const q = N(Q.value);
         const rows = list.filter(x => !q || N(label(x)).includes(q)).slice(0, 60);
-        L.innerHTML = rows.map(x => `<button type="button" class="pk-row" data-id="${x.id}">${esc(label(x))}</button>`).join('') || '<p class="muted">ما في نتائج</p>';
+        L.innerHTML = rows.map(x => `<button type="button" class="pk-row" data-id="${x.id}">${esc(label(x))}</button>`).join('') || '<p class="muted">لا توجد نتائج</p>';
       };
       L.onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; chosen = list.find(x => x.id === b.dataset.id); d.close(); };
       Q.oninput = draw; draw();
@@ -150,18 +150,18 @@ const Voice = (() => {
   }
   async function askItem(line, raw) {
     const items = [...db.items].sort(byCode);
-    const it = await pick(`❓ شو يعني «${raw}»؟`, items, i => i.code + ' - ' + i.name);
+    const it = await pick(`❓ ما المقصود بـ«${raw}»؟`, items, i => i.code + ' - ' + i.name);
     if (!it) return null;
     OrderPaste.learn(line, it.id); save();
-    toast(`👍 حفظت: «${line.text}» = ${it.name}`);
+    toast(`👍 تم الحفظ: «${line.text}» = ${it.name}`);
     return it;
   }
   async function askParty(name, then) {
     const pool = [...customers(), ...suppliers()];
-    const a = await pick(`❓ مين «${name}»؟`, pool, x => x.name);
+    const a = await pick(`❓ من هو «${name}»؟`, pool, x => x.name);
     if (!a) return;
     a.aliases = [...new Set([...(a.aliases || []), name.trim()])]; save();
-    toast(`👍 حفظت: «${name}» = ${a.name}`);
+    toast(`👍 تم الحفظ: «${name}» = ${a.name}`);
     then(a);
   }
 
@@ -187,16 +187,16 @@ const Voice = (() => {
   /* ---------- الاستماع ---------- */
   let rec = null;
   function listen() {
-    if (!SR) return toast('المتصفح ما بيدعم الأوامر الصوتية. استعمل Chrome.', 1);
+    if (!SR) return toast('المتصفح لا يدعم الأوامر الصوتية. استخدم Chrome.', 1);
     if (rec) { rec.stop(); return; }
     const ov = document.createElement('div'); ov.className = 'v-ov';
-    ov.innerHTML = '<div class="v-box"><div class="v-mic">🎤</div><div class="v-txt">احكي هلق…</div><small>مثلاً: «فاتورة مبيع لأم عطا» — «بسكوت خمسة آلاف اتنعش قطعة عدد أربعة» — «احفظ»</small></div>';
+    ov.innerHTML = '<div class="v-box"><div class="v-mic">🎤</div><div class="v-txt">تحدّث الآن…</div><small>مثلاً: «فاتورة مبيع لأم عطا» — «بسكوت خمسة آلاف اتنعش قطعة عدد أربعة» — «احفظ»</small></div>';
     document.body.appendChild(ov);
     rec = new SR(); rec.lang = 'ar-SY'; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
     let final = '';
     rec.onresult = e => { let s = ''; for (const r of e.results) { s += r[0].transcript; if (r.isFinal) final = s; } $('.v-txt', ov).textContent = s; };
-    rec.onerror = e => { toast(e.error === 'not-allowed' ? 'اسمح للمتصفح يستعمل المايك' : e.error === 'network' ? 'التعرف على الصوت بدو إنترنت (جرّب مع VPN)' : e.error === 'no-speech' ? 'ما سمعت شي' : 'تعذّر التعرف على الصوت', 1); };
-    rec.onend = () => { ov.remove(); rec = null; if (final.trim()) { try { exec(final.trim()); } catch (err) { console.error(err); toast('صار خطأ بتنفيذ الأمر', 1); } } };
+    rec.onerror = e => { toast(e.error === 'not-allowed' ? 'اسمح للمتصفح باستخدام الميكروفون' : e.error === 'network' ? 'التعرف على الصوت يحتاج إلى إنترنت (جرّب مع VPN)' : e.error === 'no-speech' ? 'لم أسمع شيئاً' : 'تعذّر التعرف على الصوت', 1); };
+    rec.onend = () => { ov.remove(); rec = null; if (final.trim()) { try { exec(final.trim()); } catch (err) { console.error(err); toast('حدث خطأ أثناء تنفيذ الأمر', 1); } } };
     ov.onclick = () => rec && rec.stop();
     rec.start();
   }

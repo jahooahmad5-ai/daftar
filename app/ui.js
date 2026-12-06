@@ -90,11 +90,11 @@ function ensureAllRepBoxes() {
   if (isSeller() || !acc('cashGroup')) return;
   [...new Set([...db.invoices, ...db.vouchers].map(x => x.rep).filter(Boolean))].forEach(n => ensureRepBox(n));
 }
-const NO_BOX = '💰 صندوقك لسا ما وصل — اكبس 🔄 مزامنة. إذا ضل، خلّي المدير يفتح الإعدادات عنده';
+const NO_BOX = '💰 لم يصل صندوقك بعد — اضغط 🔄 مزامنة. إذا استمرت المشكلة، اطلب من المدير فتح الإعدادات لديه';
 const SELLER_ROUTES = ['home', 'invoices', 'invoice', 'vouchers', 'car'];
 const COLLECTOR_ROUTES = ['home', 'vouchers'];
 // المندوب ما بيضيف زباين جداد: الزبون الجديد ما بينرفع للمدير (بيعمل خربطة بالحسابات) — المدير بيضيفه
-const NO_NEW_PARTY = '🔒 إضافة زبون جديد مسكّرة على موبايل المندوب — خلّي المدير يضيفه وبيطلعلك لحاله';
+const NO_NEW_PARTY = '🔒 لا يمكن إضافة زبون جديد من جهاز المندوب — اطلب من المدير إضافته وسيظهر لديك تلقائياً';
 // موبايل انفتح من رابط/باركود نقطة البيع: بينقفل عليها من أول فتحة (حتى قبل تسجيل الدخول)
 const POS_DEV_KEY = 'daftar_pos_device';
 // قفل البرنامج: الدفتر الكامل بيفتح بس على موبايل مسجّل دخول بحساب المدير وفاتح الشركة — غير هيك شاشة دخول بس
@@ -121,64 +121,64 @@ async function storeUseCard(el) {
   if (!el.isConnected) return;
   const quota = u && u.quota ? u.quota : (idb ? 0 : 5e6), used = u && u.used ? Math.max(u.used, data) : data;
   const pct = quota ? Math.min(100, used / quota * 100) : 0;
-  el.innerHTML = `<p><b>💾 مساحة التخزين على هالموبايل</b></p>
+  el.innerHTML = `<p><b>💾 مساحة التخزين على هذا الجهاز</b></p>
     <div class="su-bar"><i style="width:${Math.max(pct, 0.5).toFixed(2)}%"></i></div>
     <p class="muted" style="margin:6px 0 0">بيانات البرنامج: <b>${mbTxt(data)}</b> (${db.invoices.length} فاتورة، ${db.vouchers.length} سند، ${db.items.length} مادة)<br>
-    المستعمل: <b>${mbTxt(used)}</b>${quota ? ` من <b>${mbTxt(quota)}</b> مسموحة (${pct < 0.01 ? 'أقل من 0.01' : fmt(r2(pct))}٪)` : ''}<br>
-    ${idb ? '✅ التخزين: IndexedDB (مساحة كبيرة)' : '⚠️ التخزين: القديم (localStorage — حوالي 5 ميغا بس)'}</p>`;
+    المستخدم: <b>${mbTxt(used)}</b>${quota ? ` من <b>${mbTxt(quota)}</b> مسموح بها (${pct < 0.01 ? 'أقل من 0.01' : fmt(r2(pct))}٪)` : ''}<br>
+    ${idb ? '✅ التخزين: IndexedDB (مساحة كبيرة)' : '⚠️ التخزين: القديم (localStorage — حوالي 5 ميغا فقط)'}</p>`;
 }
 
 /* ---- باركود نقطة البيع: بينطبع وبيتصوّر بكاميرا موبايل المندوب، بيفتح نقطة البيع بس ---- */
 function posQR() {
-  modal('📷 باركود نقطة البيع', '<p class="muted">اكتب اسم المندوب — بيطلع على فواتيره.</p>' + fields([{ k: 'name', l: 'اسم المندوب', req: 1, full: 1, ph: 'محمد' }]), {
-    saveText: 'اعمل الباركود',
+  modal('📷 باركود نقطة البيع', '<p class="muted">اكتب اسم المندوب — يظهر على فواتيره.</p>' + fields([{ k: 'name', l: 'اسم المندوب', req: 1, full: 1, ph: 'محمد' }]), {
+    saveText: 'إنشاء الباركود',
     onSave: d => { const n = String(d.name || '').trim(); if (!n) return false; setTimeout(() => posQRShow(n), 0); },
   });
 }
 function posQRShow(name) {
-  if (typeof qrcode !== 'function') return toast('مكتبة الباركود ما تحمّلت — حدّث الصفحة', 1);
+  if (typeof qrcode !== 'function') return toast('لم يتم تحميل مكتبة الباركود — حدّث الصفحة', 1);
   const info = window.Cloud ? Cloud.info() : {};
-  if (!info.linked || info.member) return toast('لازم تكون مسجّل دخول بحساب المدير وفاتح الشركة (الإعدادات ← المزامنة السحابية)', 1);
+  if (!info.linked || info.member) return toast('يجب تسجيل الدخول بحساب المدير وفتح الشركة (الإعدادات ← المزامنة السحابية)', 1);
   // الباركود ما فيه أي مفتاح: بس رقم الشركة واسم المندوب. الدخول ما بيصير إلا لما المدير يفعّل
   const url = location.origin + location.pathname + '#/pos?name=' + encodeURIComponent(name) + '&c=' + encodeURIComponent(info.company);
   const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
   const svg = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
   const box = `<div style="background:#fff;padding:10px;border-radius:12px;max-width:300px;margin:0 auto">${svg}</div>`;
   const f = modal('📷 باركود نقطة البيع — ' + name, `${box}
-    <p class="muted" style="margin-top:12px">1. المندوب بيصوّر الباركود بكاميرا موبايله ← بيطلعله «بانتظار تفعيل المدير».<br>2. على موبايلك بيطلع شريط فوق: <b>📲 موبايل «${esc(name)}» بدو يفتح نقطة البيع</b> ← اكبس <b>✓ تفعيل</b>.<br>3. موبايل المندوب بيفتح نقطة البيع لحاله — بلا إيميل ولا كلمة سر.</p>
-    <p class="muted">📵 <b>كاميرا المندوب ما بتقرا الباركود؟</b> ابعتله الرابط بـ «🟢 واتساب» تحت، وهو بيفتحه من موبايله — نفس الشي تماماً.</p>
-    <p class="muted">🔒 إذا حدا غريب صوّر الباركود أو فتح الرابط ما بيفوت إلا إذا إنت فعّلته.</p>`,
+    <p class="muted" style="margin-top:12px">1. يصوّر المندوب الباركود بكاميرا جهازه ← تظهر لديه رسالة «بانتظار تفعيل المدير».<br>2. يظهر على جهازك شريط في الأعلى: <b>📲 جهاز «${esc(name)}» يطلب فتح نقطة البيع</b> ← اضغط <b>✓ تفعيل</b>.<br>3. تُفتح نقطة البيع على جهاز المندوب تلقائياً — دون إيميل أو كلمة سر.</p>
+    <p class="muted">📵 <b>كاميرا المندوب لا تقرأ الباركود؟</b> أرسل له الرابط عبر «🟢 واتساب» في الأسفل، ويفتحه من جهازه — والنتيجة نفسها تماماً.</p>
+    <p class="muted">🔒 إذا صوّر شخص غريب الباركود أو فتح الرابط فلن يدخل إلا إذا فعّلته أنت.</p>`,
     { extra: '<button type="button" class="btn pri" id="qrWa">🟢 واتساب</button><button type="button" class="btn" id="qrShare">📤 مشاركة</button><button type="button" class="btn" id="qrCopy">📋 نسخ الرابط</button><button type="button" class="btn" id="qrPrint">🖨 طباعة</button>' });
   // إذا كاميرا موبايل المندوب ما بتقرا الباركود: منبعتله الرابط، وبيفتحه من الموبايل (نفس الشي تماماً)
-  const msg = `رابط نقطة البيع (${name}):\n${url}\n\nافتحه بـ Chrome، وبعدين المدير بيفعّله.`;
+  const msg = `رابط نقطة البيع (${name}):\n${url}\n\nافتحه في Chrome، ثم يفعّله المدير.`;
   $('#qrWa', f).onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
   $('#qrShare', f).onclick = () => { if (navigator.share) navigator.share({ title: 'نقطة البيع', text: msg }).catch(() => {}); else $('#qrCopy', f).click(); };
-  $('#qrCopy', f).onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('✓ انتسخ الرابط — ابعته للمندوب')).catch(() => prompt('انسخ الرابط وابعته للمندوب:', url));
-  $('#qrPrint', f).onclick = () => { $('#dlg').close(); printDoc(`<h3 class="ptitle">باركود نقطة البيع — ${esc(name)}</h3><div style="width:260px;margin:20px auto">${svg}</div><p style="text-align:center">صوّر الباركود بكاميرا الموبايل لفتح نقطة البيع</p>`); };
+  $('#qrCopy', f).onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('✓ تم نسخ الرابط — أرسله إلى المندوب')).catch(() => prompt('انسخ الرابط وأرسله إلى المندوب:', url));
+  $('#qrPrint', f).onclick = () => { $('#dlg').close(); printDoc(`<h3 class="ptitle">باركود نقطة البيع — ${esc(name)}</h3><div style="width:260px;margin:20px auto">${svg}</div><p style="text-align:center">صوّر الباركود بكاميرا الجهاز لفتح نقطة البيع</p>`); };
 }
 // قائمة موبايلات نقطة البيع بالإعدادات (للمدير)
 async function posDevsCard(el) {
   if (!el || !window.Cloud) return;
   const info = Cloud.info(); if (!info.linked || info.member) { el.innerHTML = ''; return; }
   let list; try { list = await Cloud.posList(); } catch (e) { el.innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
-  if (!list.length) { el.innerHTML = '<p class="muted">ما في ولا موبايل نقطة بيع لسا.</p>'; return; }
+  if (!list.length) { el.innerHTML = '<p class="muted">لا يوجد أي جهاز نقطة بيع بعد.</p>'; return; }
   list.filter(r => r.approved).forEach(r => ensureRepBox(r.name)); // صندوق لكل مندوب مفعّل
   const colls = new Map((await Cloud.collList()).map(c => [c.user_id, c]));
   if (!el.isConnected) return;
-  el.innerHTML = '<p><b>📱 موبايلات نقطة البيع</b></p>' + list.map(r => { const c = colls.get(r.user_id); return `<div class="acts" style="align-items:center;margin-bottom:6px"><span>${r.approved ? '🟢' : '⏳'} ${esc(r.name || 'مندوب')}${c ? ` — <small>💰 محصّل ديون (${c.accounts.length} زبون)</small>` : ''}${r.approved ? '' : ' — <small class="muted">بانتظار التفعيل</small>'}</span>
-    ${r.approved ? '' : `<button class="btn pri" data-pa="ok" data-u="${r.user_id}">✓ تفعيل</button>`}${c || !r.approved ? `<button class="btn" data-pa="coll" data-u="${r.user_id}">💰 ${c ? 'زباينه' : 'كمحصّل ديون'}</button>` : ''}${c ? `<button class="btn" data-pa="uncoll" data-u="${r.user_id}">↩️ مندوب عادي</button>` : ''}<button class="btn red" data-pa="no" data-u="${r.user_id}">${r.approved ? '⛔ إيقاف' : '✕ رفض'}</button></div>`; }).join('');
+  el.innerHTML = '<p><b>📱 أجهزة نقطة البيع</b></p>' + list.map(r => { const c = colls.get(r.user_id); return `<div class="acts" style="align-items:center;margin-bottom:6px"><span>${r.approved ? '🟢' : '⏳'} ${esc(r.name || 'مندوب')}${c ? ` — <small>💰 محصّل ديون (${c.accounts.length} زبون)</small>` : ''}${r.approved ? '' : ' — <small class="muted">بانتظار التفعيل</small>'}</span>
+    ${r.approved ? '' : `<button class="btn pri" data-pa="ok" data-u="${r.user_id}">✓ تفعيل</button>`}${c || !r.approved ? `<button class="btn" data-pa="coll" data-u="${r.user_id}">💰 ${c ? 'زبائنه' : 'كمحصّل ديون'}</button>` : ''}${c ? `<button class="btn" data-pa="uncoll" data-u="${r.user_id}">↩️ مندوب عادي</button>` : ''}<button class="btn red" data-pa="no" data-u="${r.user_id}">${r.approved ? '⛔ إيقاف' : '✕ رفض'}</button></div>`; }).join('');
   el.onclick = async e => {
     const b = e.target.closest('[data-pa]'); if (!b) return;
     const r = list.find(x => x.user_id === b.dataset.u) || {}, c = colls.get(b.dataset.u);
     if (b.dataset.pa === 'coll') return collPick(r, c, () => posDevsCard(el));
     if (b.dataset.pa === 'uncoll') {
-      if (!confirm(`«${r.name || 'المحصّل'}» يرجع مندوب عادي؟\n\nرح يوصل لموبايله كل الزباين والمواد متل أي مندوب.`)) return;
-      try { await Cloud.collUnset(b.dataset.u); toast('✓ رجع مندوب عادي'); } catch (err) { toast(err.message, 1); }
+      if (!confirm(`إعادة «${r.name || 'المحصّل'}» مندوباً عادياً؟\n\nستصل إلى جهازه كل الزبائن والمواد مثل أي مندوب.`)) return;
+      try { await Cloud.collUnset(b.dataset.u); toast('✓ عاد مندوباً عادياً'); } catch (err) { toast(err.message, 1); }
       return posDevsCard(el);
     }
-    if (b.dataset.pa === 'no' && !confirm('أكيد؟ هالموبايل ما عاد يقدر يفتح نقطة البيع، وبتنمسح منه بيانات الشركة.\n\nإذا فيه مبيعات ما ارتفعت (كان بلا نت)، بتضل محفوظة عنده وبترتفع إذا رجعت فعّلته — أو بيبعتلك ياها بالواتساب.')) return;
+    if (b.dataset.pa === 'no' && !confirm('هل أنت متأكد؟ لن يتمكن هذا الجهاز من فتح نقطة البيع، وستُحذف منه بيانات الشركة.\n\nإذا كانت عليه مبيعات لم تُرفع (كان دون إنترنت)، فستبقى محفوظة لديه وتُرفع إذا أعدت تفعيله — أو يرسلها إليك عبر واتساب.')) return;
     b.disabled = true;
-    try { if (b.dataset.pa === 'ok') { await Cloud.posApprove(b.dataset.u); ensureRepBox((list.find(r => r.user_id === b.dataset.u) || {}).name); toast('✓ تفعّلت'); } else { await Cloud.posRevoke(b.dataset.u); toast('✓ توقّفت'); } }
+    try { if (b.dataset.pa === 'ok') { await Cloud.posApprove(b.dataset.u); ensureRepBox((list.find(r => r.user_id === b.dataset.u) || {}).name); toast('✓ تم التفعيل'); } else { await Cloud.posRevoke(b.dataset.u); toast('✓ تم الإيقاف'); } }
     catch (err) { toast(err.message, 1); }
     Cloud.posNotify(); posDevsCard(el);
   };
@@ -192,24 +192,24 @@ function collPick(r, c, done) {
     .sort((x, y) => (sel.has(y.a.id) - sel.has(x.a.id)) || y.bal - x.bal || x.a.name.localeCompare(y.a.name, 'ar'));
   const rows = list.map(({ a, bal }) => `<label class="cp-row" data-name="${esc(normAr(a.name + ' ' + (a.phone || '')))}"><input type="checkbox" value="${esc(a.id)}"${sel.has(a.id) ? ' checked' : ''}>
     <span class="cp-nm">${esc(a.name)}</span><span class="cp-bal${bal > 0 ? ' bad' : ''}">${bal ? fmt(bal) : '—'}</span></label>`).join('');
-  const f = modal(`💰 زباين ${name} (تحصيل ديون)`, `<p class="muted">اختار الزباين يلي بدك ياه يحصّل منهن. <b>موبايله ما بيوصله غيرهن</b> — لا باقي الزباين ولا المواد ولا الأسعار. بيقدر يقبض منهن دفعات (بتنزل بصندوقه) ويبعتلهن عالواتساب.</p>
+  const f = modal(`💰 زبائن ${name} (تحصيل ديون)`, `<p class="muted">اختر الزبائن الذين تريد أن يحصّل منهم. <b>لا يصل إلى جهازه غيرهم</b> — لا بقية الزبائن ولا المواد ولا الأسعار. يستطيع قبض دفعات منهم (تُسجَّل في صندوقه) ومراسلتهم عبر واتساب.</p>
     <input class="search" id="cpQ" placeholder="🔎 بحث بالاسم أو الهاتف" autocomplete="off">
-    <p class="muted" id="cpN"></p><div class="cp-list">${rows || '<p class="muted">ما في زباين لسا</p>'}</div>`,
+    <p class="muted" id="cpN"></p><div class="cp-list">${rows || '<p class="muted">لا يوجد زبائن بعد</p>'}</div>`,
   { saveText: c ? 'حفظ' : '✓ تفعيل كمحصّل', onSave: () => {
     const ids = $$('.cp-list input:checked', f).map(i => i.value);
-    if (!ids.length) { toast('اختار زبون واحد على الأقل', 1); return false; }
+    if (!ids.length) { toast('اختر زبوناً واحداً على الأقل', 1); return false; }
     const b = $('button.pri', f); b.disabled = true;
     (c ? Cloud.collSet(r.user_id, c.name, ids) : Cloud.collApprove(r.user_id, ids))
       .then(x => {
-        if (x === 'notfound') throw new Error('الطلب ما عاد موجود — خلّيه يفتح الرابط من جديد');
+        if (x === 'notfound') throw new Error('الطلب لم يعد موجوداً — اطلب منه فتح الرابط من جديد');
         ensureRepBox(c ? c.name : name); $('#dlg').close();
-        toast(c ? `✓ صار عنده ${ids.length} زبون — بتتحدّث قائمته لحالها` : `✓ تفعّل ${name} لتحصيل ${ids.length} زبون`);
+        toast(c ? `✓ أصبح لديه ${ids.length} زبون — تتحدّث قائمته تلقائياً` : `✓ تم تفعيل ${name} لتحصيل ${ids.length} زبون`);
         Cloud.posNotify(); if (done) done();
       })
       .catch(err => { toast(err.message, 1); b.disabled = false; });
     return false;
   } });
-  const cnt = () => { $('#cpN', f).textContent = `✔️ مختار: ${$$('.cp-list input:checked', f).length} زبون`; };
+  const cnt = () => { $('#cpN', f).textContent = `✔️ المحدد: ${$$('.cp-list input:checked', f).length} زبون`; };
   f.addEventListener('change', cnt); cnt();
   $('#cpQ', f).oninput = e => { const q = normAr(e.target.value); $$('.cp-row', f).forEach(x => (x.style.display = x.dataset.name.includes(q) ? '' : 'none')); };
 }
@@ -226,8 +226,8 @@ function subBar() {
   let b = document.getElementById('subBar');
   const i = window.Cloud ? Cloud.info() : {}, end = i.paidUntil ? Date.parse(i.paidUntil) : 0;
   const left = end ? Math.ceil((end - Date.now()) / 864e5) : 99;
-  const html = i.expired ? `⛔ <b>انتهى الاشتراك</b> — البرنامج صار للقراءة بس (بتقدر تشوف وتطبع، بس ما بينحفظ شي جديد). بياناتك كلها محفوظة. ${SUB_CONTACT}.`
-    : left <= 7 ? `⏳ باقي <b>${left} ${left === 1 ? 'يوم' : 'أيام'}</b> على نهاية الاشتراك (${isoLocal(new Date(end))}) — ${SUB_CONTACT}.` : '';
+  const html = i.expired ? `⛔ <b>انتهى الاشتراك</b> — أصبح البرنامج للقراءة فقط (يمكنك العرض والطباعة، لكن لا يُحفظ أي شيء جديد). بياناتك كلها محفوظة. ${SUB_CONTACT}.`
+    : left <= 7 ? `⏳ بقي <b>${left} ${left === 1 ? 'يوم' : 'أيام'}</b> على نهاية الاشتراك (${isoLocal(new Date(end))}) — ${SUB_CONTACT}.` : '';
   if (!html) { if (b) b.remove(); return; }
   if (!b) { b = document.createElement('div'); b.id = 'subBar'; main.parentNode.insertBefore(b, main); }
   b.className = 'sub-bar' + (i.expired ? ' sub-end' : '');
@@ -238,8 +238,8 @@ function expiredStop() {
   if (document.getElementById('subStop')) return;
   const o = document.createElement('div'); o.id = 'subStop'; o.className = 'sub-stop';
   o.innerHTML = `<div class="card"><p style="font-size:44px;margin:0">⛔</p><h3>انتهى الاشتراك</h3>
-    <p>البرنامج صار <b>للقراءة بس</b>، فهالتعديل <b>ما انحفظ</b>.<br>بياناتك كلها محفوظة وما رح تنمسح — ${SUB_CONTACT}.</p>
-    <button type="button" class="btn pri" id="subOk">تمام</button></div>`;
+    <p>أصبح البرنامج <b>للقراءة فقط</b>، لذلك <b>لم يُحفظ</b> هذا التعديل.<br>بياناتك كلها محفوظة ولن تُحذف — ${SUB_CONTACT}.</p>
+    <button type="button" class="btn pri" id="subOk">حسناً</button></div>`;
   document.body.appendChild(o);
   setTimeout(() => { const d = document.getElementById('dlg'); if (d && d.open) d.close(); }, 0);
   o.querySelector('#subOk').onclick = () => { leaveGuard = null; location.reload(); };
@@ -295,7 +295,7 @@ function fixOrphans() {
   return inv.length + vs.length;
 }
 function route() {
-  { const n = fixOrphans(); if (n) setTimeout(() => toast(`👤 ${n} فاتورة/سند من المندوب كانوا على زبون جديد ما وصلك — صاروا على «${WALKIN_NAME}»`), 600); }
+  { const n = fixOrphans(); if (n) setTimeout(() => toast(`👤 ${n} فاتورة/سند من المندوب كانت على زبون جديد لم يصلك — نُقلت إلى «${WALKIN_NAME}»`), 600); }
   if (leaveGuard && location.hash !== curHash && leaveGuard.dirty()) {
     const target = location.hash; history.pushState(null, '', curHash); leaveGuard.ask(target); return;
   }
@@ -314,7 +314,7 @@ function route() {
   if (isSeller()) {
     const bad = !(isCollector() ? COLLECTOR_ROUTES : SELLER_ROUTES).includes(key)
       || (key === 'invoice' && (id === 'new' ? (q.type || 'sale') !== 'sale' : (() => { const iv = db.invoices.find(x => x.id === id); return !iv || iv.type !== 'sale' || iv.rep !== myRep(); })()));
-    if (bad) { if (location.hash && location.hash !== '#/') { toast('🔒 هالصفحة مسكّرة بوضع البيّاع', 1); } history.replaceState(null, '', '#/'); key = 'home'; }
+    if (bad) { if (location.hash && location.hash !== '#/') { toast('🔒 هذه الصفحة مغلقة في وضع البائع', 1); } history.replaceState(null, '', '#/'); key = 'home'; }
   } else if (needLogin() && key !== 'pos' && key !== 'sellersetup') {
     key = 'lock';
   } else if (posDevice() && key !== 'pos' && key !== 'sellersetup') {
@@ -366,11 +366,11 @@ function enhancePartySelect(sel) {
   const addNew = () => {
     const name = inp.value.trim(); if (!name) return;
     if (isSeller()) return toast(NO_NEW_PARTY, 1);
-    const parent = kindOf(), p = acc(parent); if (!p) return toast('ما لقيت حساب ' + (parent === 'suppliers' ? 'الموردين' : 'العملاء'), 1);
+    const parent = kindOf(), p = acc(parent); if (!p) return toast('لم يُعثر على حساب ' + (parent === 'suppliers' ? 'الموردين' : 'العملاء'), 1);
     const na = { id: uid(), code: nextCode(p), name, type: p.type, parent, group: false, phone: '', address: '', notes: '', aliases: [] };
     db.accounts.push(na); save();
     const o = new Option(na.code + ' - ' + na.name, na.id); sel.add(o);
-    choose(o); toast(`✅ انضاف ${parent === 'suppliers' ? 'المورد' : 'الزبون'}: ${name}`);
+    choose(o); toast(`✅ تمت إضافة ${parent === 'suppliers' ? 'المورد' : 'الزبون'}: ${name}`);
   };
   list.addEventListener('click', e => {
     if (e.target.closest('[data-add]')) return addNew();

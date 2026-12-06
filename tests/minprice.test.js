@@ -24,7 +24,7 @@ module.exports = [
       const p = await page(base, { cloud: REP, ls: { daftar_rep_name: 'محمد' } });
       await setupItem(p, true);
       assert.strictEqual(await trySave(p, draft({ price: 790, box: 'repbox_1' })), 0, 'أكتر من 15٪ تحت سعر المبيع ممنوع');
-      assert.match(await p.text('#toast'), /ما بينفع تبيع أقل من 850/);
+      assert.match(await p.text('#toast'), /لا يمكن البيع بأقل من 850/);
       assert.strictEqual(await trySave(p, draft({ price: 840, box: 'repbox_1' })), 0, 'أكتر من 15٪ تحت سعر المبيع ممنوع للمندوب');
       assert.strictEqual(await trySave(p, draft({ price: 1000, box: 'repbox_1', discount: 200 })), 0, 'الحسم بينزّل السعر أكتر من 15٪ — ممنوع');
       assert.strictEqual(await trySave(p, draft({ price: 850, box: 'repbox_1' })), 1, 'نزلة 15٪ بالضبط مسموحة');
@@ -46,7 +46,7 @@ module.exports = [
       await p.asReload(); await p.go('#/invoice/new?type=sale'); await p.waitForTimeout(400); await p.closeDlg();
       await p.evaluate(() => document.querySelector('[data-act=editItem]').click()); await p.waitForTimeout(200);
       assert.strictEqual(await p.evaluate(() => document.getElementById('dlg').open), false);
-      assert.match(await p.text('#toast'), /مسكّر بوضع البيّاع/);
+      assert.match(await p.text('#toast'), /في وضع البائع/);
     },
   },
   {
@@ -77,15 +77,15 @@ module.exports = [
       await p.selectOption('[name=party]', 'c1'); await p.dispatchEvent('[name=party]', 'change'); await p.click('[data-act=moreDone]');
       await p.click('#scanIn'); await p.keyboard.type('فري'); await p.waitForTimeout(300);
       const m = await p.locator('.sg-meta').first().innerText();
-      assert.match(m, /1,100/); assert.doesNotMatch(m, /آخر سعر إله/);
+      assert.match(m, /1,100/); assert.doesNotMatch(m, /آخر سعر له/);
       // شيبس: آخر سعر إله 950 (نزلة 5٪ بس) ← بيضل آخر سعر
       await p.locator('#scanIn').fill(''); await p.keyboard.type('شيبس'); await p.waitForTimeout(300);
       const m2 = await p.locator('.sg-meta').first().innerText();
-      assert.match(m2, /950/); assert.match(m2, /آخر سعر إله/);
+      assert.match(m2, /950/); assert.match(m2, /آخر سعر له/);
       // بيبسي: آخر سعر إله 1600 والبطاقة 400 (أكتر من 15٪ فوق) ← سعر البطاقة
       await p.locator('#scanIn').fill(''); await p.keyboard.type('بيبسي'); await p.waitForTimeout(300);
       const m3 = await p.locator('.sg-meta').first().innerText();
-      assert.match(m3, /400/); assert.doesNotMatch(m3, /1,600/); assert.doesNotMatch(m3, /آخر سعر إله/);
+      assert.match(m3, /400/); assert.doesNotMatch(m3, /1,600/); assert.doesNotMatch(m3, /آخر سعر له/);
     },
   },
   {

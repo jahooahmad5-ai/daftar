@@ -25,7 +25,7 @@ module.exports = [
       const p = await page(base, { cloud: OWNER });
       await setup(p);
       await p.go('#/');
-      assert.match(await p.text(), /قديش انباع/);
+      assert.match(await p.text(), /المبيعات حسب المادة/);
       await p.go('#/report/soldby');
       const t = await p.text('#rep');
       assert.match(t, /عدد القطع 19/); // 10+2+4+5+1−3

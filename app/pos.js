@@ -20,7 +20,7 @@ V.pos = V.sellersetup = (id, q, view) => {
       view.innerHTML = head(`🧑‍💼 نقطة البيع — ${esc(repN)}`) + `<div class="card" style="text-align:center">${html}</div>` + stashHtml();
       bindStash(view);
     };
-    const waitHtml = `<p style="font-size:42px;margin:6px 0">⏳</p><p><b>بانتظار تفعيل المدير</b></p><p class="muted">خلّي المدير يكبس «✓ تفعيل» من موبايله.<br>أول ما يفعّل بتفتح نقطة البيع لحالها.</p><div class="acts" style="justify-content:center"><button class="btn pri" id="posChk">🔄 تحقّق هلق</button></div>`;
+    const waitHtml = `<p style="font-size:42px;margin:6px 0">⏳</p><p><b>بانتظار تفعيل المدير</b></p><p class="muted">اطلب من المدير الضغط على «✓ تفعيل» من جهازه.<br>تُفتح نقطة البيع تلقائياً فور التفعيل.</p><div class="acts" style="justify-content:center"><button class="btn pri" id="posChk">🔄 تحقّق الآن</button></div>`;
     const check = async () => {
       try {
         if (!Cloud.info().posReq || q.c || !Cloud.info().signedIn) { await Cloud.posJoin(company, repN); q.c = ''; }
@@ -28,13 +28,13 @@ V.pos = V.sellersetup = (id, q, view) => {
         if (r === 'ok') { clearInterval(window._posPoll); history.replaceState(null, '', '#/'); route(); toast('✓ تفعّلت نقطة البيع'); return; }
         if (r === 'rejected') {
           clearInterval(window._posPoll);
-          show(`<p style="font-size:42px;margin:6px 0">⛔</p><p><b>نقطة البيع مش مفعّلة على هالموبايل</b></p><p class="muted">المدير رفض الطلب أو وقّف هالموبايل.</p><div class="acts" style="justify-content:center"><button class="btn pri" id="posAgain">📲 ابعت طلب تفعيل من جديد</button></div>`);
+          show(`<p style="font-size:42px;margin:6px 0">⛔</p><p><b>نقطة البيع غير مفعّلة على هذا الجهاز</b></p><p class="muted">رفض المدير الطلب أو أوقف هذا الجهاز.</p><div class="acts" style="justify-content:center"><button class="btn pri" id="posAgain">📲 أرسل طلب تفعيل من جديد</button></div>`);
           const a = $('#posAgain', view); if (a) a.onclick = async () => { a.disabled = true; try { await Cloud.posJoin(company, repN); } catch (e) { toast(e.message, 1); } route(); };
           return;
         }
         show(waitHtml); const b = $('#posChk', view); if (b) b.onclick = check;
       } catch (e) {
-        show(`<p class="bad">${esc(e.message)}</p><p class="muted">تأكد إنه في إنترنت.</p><div class="acts" style="justify-content:center"><button class="btn pri" id="posChk">🔄 جرّب مرة تانية</button></div>`);
+        show(`<p class="bad">${esc(e.message)}</p><p class="muted">تأكد من وجود اتصال بالإنترنت.</p><div class="acts" style="justify-content:center"><button class="btn pri" id="posChk">🔄 أعد المحاولة</button></div>`);
         const b = $('#posChk', view); if (b) b.onclick = check;
       }
     };
@@ -49,19 +49,19 @@ V.pos = V.sellersetup = (id, q, view) => {
   applySellerUI();
   view.innerHTML = head(`🧑‍💼 تجهيز نقطة البيع${name ? ' — ' + esc(name) : ''}`) + `
   <div class="card">
-    ${ownerIn ? `<p class="bad"><b>⚠️ هالموبايل مسجّل دخول بحساب المدير (${esc(info.email || '')}).</b><br>لحتى يصير نقطة بيع: اكبس «تسجيل الخروج» تحت، وبعدين سجّل دخول بإيميل المندوب.</p>${posDevice() ? `<p><button class="btn" id="posUnlock">↩️ هاد موبايل المدير — رجّع البرنامج كامل</button></p>` : ''}` :
-    `<p><b>📷 الأسهل:</b> من موبايل المدير ← الإعدادات ← «باركود نقطة البيع» ← صوّر الباركود بهالموبايل، والمدير بيفعّله.</p>
-    <p class="muted">أو: سجّل دخول بإيميل المندوب وكلمة سره ← <b>دخول</b> (أو «إنشاء حساب جديد» إذا أول مرة). بعدين اكبس <b>📂 فتح</b> على اسم الشركة.<br>⚠️ <b>لا تكبس «إنشاء ورفع بياناتي»</b>.<br>إذا ما طلعت الشركة: من موبايل المدير ← الإعدادات ← 👤 إضافة مستخدم ← إيميل المندوب، وارجع لهون.</p>`}
+    ${ownerIn ? `<p class="bad"><b>⚠️ هذا الجهاز مسجّل الدخول بحساب المدير (${esc(info.email || '')}).</b><br>لتحويله إلى نقطة بيع: اضغط «تسجيل الخروج» في الأسفل، ثم سجّل الدخول بإيميل المندوب.</p>${posDevice() ? `<p><button class="btn" id="posUnlock">↩️ هذا جهاز المدير — أعد البرنامج كاملاً</button></p>` : ''}` :
+    `<p><b>📷 الطريقة الأسهل:</b> من جهاز المدير ← الإعدادات ← «باركود نقطة البيع» ← صوّر الباركود بهذا الجهاز، ثم يفعّله المدير.</p>
+    <p class="muted">أو: سجّل الدخول بإيميل المندوب وكلمة سره ← <b>دخول</b> (أو «إنشاء حساب جديد» في المرة الأولى). ثم اضغط <b>📂 فتح</b> على اسم الشركة.<br>⚠️ <b>لا تضغط «إنشاء ورفع بياناتي»</b>.<br>إذا لم تظهر الشركة: من جهاز المدير ← الإعدادات ← 👤 إضافة مستخدم ← إيميل المندوب، ثم عد إلى هنا.</p>`}
     <div id="cloudCard"></div></div>`;
   if (window.Cloud) Cloud.card($('#cloudCard', view)); else $('#cloudCard', view).remove();
   const ul = $('#posUnlock', view);
-  if (ul) ul.onclick = () => { localStorage.removeItem(POS_DEV_KEY); applySellerUI(); toast('✓ رجع البرنامج كامل على هالموبايل'); go('#/'); };
+  if (ul) ul.onclick = () => { localStorage.removeItem(POS_DEV_KEY); applySellerUI(); toast('✓ عاد البرنامج كاملاً على هذا الجهاز'); go('#/'); };
 };
 
 /* ------------------------- شاشة القفل (أي موبايل مش مسجّل بحساب المدير) ------------------------- */
 V.lock = (id, q, view) => {
   applySellerUI();
-  view.innerHTML = `<div class="card" style="max-width:460px;margin:30px auto;text-align:center"><p style="font-size:46px;margin:4px 0">🔒</p><h2 style="margin:0 0 6px">${APP_NAME}</h2><p class="muted">البرنامج مقفول. سجّل دخول بإيميل المدير وكلمة سره ← بعدين اكبس <b>📂 فتح</b> على اسم الشركة.</p></div><div class="card" id="cloudCard" style="max-width:460px;margin:0 auto"></div>`;
+  view.innerHTML = `<div class="card" style="max-width:460px;margin:30px auto;text-align:center"><p style="font-size:46px;margin:4px 0">🔒</p><h2 style="margin:0 0 6px">${APP_NAME}</h2><p class="muted">البرنامج مقفل. سجّل الدخول بإيميل المدير وكلمة سره ← ثم اضغط <b>📂 فتح</b> على اسم الشركة.</p></div><div class="card" id="cloudCard" style="max-width:460px;margin:0 auto"></div>`;
   Cloud.card($('#cloudCard', view), { gate: true });
 };
 
@@ -72,7 +72,7 @@ const waPartyOf = (kind, d) => acc(kind === 'invoices' ? d.party : d.acc);
 const waTextFor = (kind, d) => (kind === 'invoices' ? waInvoiceText(d) : waVoucherText(d));
 const outboxDocs = () => [...db.invoices.filter(waWant).map(d => ({ kind: 'invoices', d })), ...db.vouchers.filter(waWant).map(d => ({ kind: 'vouchers', d }))]
   .sort((a, b) => num(a.d.waReq) - num(b.d.waReq));
-const waBadge = d => (d && d.waSent && !d.waSkip ? ' <small title="انبعتت للزبون من موبايل المدير">✅</small>' : waWant(d) ? ' <small title="بانتظار المدير يبعتها للزبون">📤</small>' : '');
+const waBadge = d => (d && d.waSent && !d.waSkip ? ' <small title="أُرسلت إلى الزبون من جهاز المدير">✅</small>' : waWant(d) ? ' <small title="بانتظار أن يرسلها المدير إلى الزبون">📤</small>' : '');
 // الفاتورة أو السند على واتساب: صورة عالية الجودة (نفس الإيصال) — أو نص إذا اخترت هيك بالإعدادات
 const waCaption = (kind, d) => {
   const t = kind === 'invoices' ? (INV_TYPES[d.type] || 'فاتورة') : d.type === 'receipt' ? 'سند قبض' : 'سند دفع';
@@ -89,7 +89,7 @@ async function waSendDoc(kind, d, onSent) {
   const share = () => waShareDoc(kind, d, onSent, mode);
   if (mode === 'img' && a && !isWalkin(a.id) && waCanCopyPic()) {
     return waSend(a, '', onSent, {
-      copy: () => { toast('🖼 عم جهّز الصورة…'); return navigator.clipboard.write([new ClipboardItem({ 'image/png': Receipt.picture(d).then(b => b || Promise.reject(new Error('no image'))) })]); },
+      copy: () => { toast('🖼 جارٍ تجهيز الصورة…'); return navigator.clipboard.write([new ClipboardItem({ 'image/png': Receipt.picture(d).then(b => b || Promise.reject(new Error('no image'))) })]); },
       share,
     });
   }
@@ -100,18 +100,18 @@ const waCanCopyPic = () => !!(window.ClipboardItem && navigator.clipboard && nav
 const WA_HELP_KEY = 'daftar_paste_help';
 function waPasteHelp(a, open, share) {
   let n = 0; try { n = +localStorage.getItem(WA_HELP_KEY) || 0; } catch (e) { /* */ }
-  if (n >= 3) { toast('🖼 الصورة منسوخة — بالمحادثة اكبس «مشاركة» جنب [صورة] وابعت'); return open(); }
+  if (n >= 3) { toast('🖼 نُسخت الصورة — في المحادثة اضغط «مشاركة» بجانب [صورة] ثم أرسل'); return open(); }
   try { localStorage.setItem(WA_HELP_KEY, String(n + 1)); } catch (e) { /* */ }
-  const f = modal('🖼 الصورة جاهزة', `<p style="margin-top:0">✓ نسخنا الصورة. هلق بتنفتح محادثة <b>${esc((a && a.name) || 'الزبون')}</b> على واتساب، وفيها:</p>
+  const f = modal('🖼 الصورة جاهزة', `<p style="margin-top:0">✓ نُسخت الصورة. ستُفتح الآن محادثة <b>${esc((a && a.name) || 'الزبون')}</b> على واتساب، وفيها:</p>
     <ol style="line-height:1.9;padding-inline-start:22px;margin:6px 0 12px">
-      <li>تحت بيطلع شريط <b>«[صورة] مشاركة»</b> ← اكبس <b>«مشاركة»</b><br><small class="muted">إذا ما طلع: اكبس على خانة الكتابة وكبسة مطوّلة ← «لصق»</small></li>
-      <li>ابعت ✅</li>
+      <li>يظهر في الأسفل شريط <b>«[صورة] مشاركة»</b> ← اضغط <b>«مشاركة»</b><br><small class="muted">إذا لم يظهر: اضغط ضغطة مطوّلة على خانة الكتابة ← «لصق»</small></li>
+      <li>أرسل ✅</li>
     </ol>
     <div class="rc-ways">
       <button type="button" class="btn wa" id="waOpen">💬 افتح المحادثة</button>
-      <button type="button" class="btn" id="waShr">📤 ما زبط اللصق؟ ابعتها من قائمة المشاركة</button>
+      <button type="button" class="btn" id="waShr">📤 لم ينجح اللصق؟ أرسلها من قائمة المشاركة</button>
     </div>
-    <p class="muted" style="font-size:12px;margin-bottom:0">هالشرح بيطلع أول ٣ مرات بس.</p>`);
+    <p class="muted" style="font-size:12px;margin-bottom:0">يظهر هذا الشرح في أول ٣ مرات فقط.</p>`);
   $('#waOpen', f).onclick = () => { $('#dlg').close(); open(); };
   $('#waShr', f).onclick = () => { $('#dlg').close(); share(); };
 }
@@ -119,15 +119,15 @@ function waPasteHelp(a, open, share) {
 async function waShareDoc(kind, d, onSent, mode) {
   const a = waPartyOf(kind, d);
   let blob = null;
-  try { toast(mode === 'pdf' ? '📄 عم جهّز الـ PDF…' : '🖼 عم جهّز الصورة…'); blob = mode === 'pdf' ? await Receipt.pdf(d) : await Receipt.picture(d); } catch (e) { /* */ }
+  try { toast(mode === 'pdf' ? '📄 جارٍ تجهيز ملف PDF…' : '🖼 جارٍ تجهيز الصورة…'); blob = mode === 'pdf' ? await Receipt.pdf(d) : await Receipt.picture(d); } catch (e) { /* */ }
   if (!blob) return waSend(a, waTextFor(kind, d), onSent);
   // اسم الملف بالإنجليزي: بعض الأجهزة بتغيّر الأسماء العربية لـ «download»
   const type = mode === 'pdf' ? 'application/pdf' : 'image/png';
   const name = `${kind === 'invoices' ? 'invoice' : d.type === 'receipt' ? 'receipt' : 'payment'}-${d.no}.${mode === 'pdf' ? 'pdf' : 'png'}`, file = new File([blob], name, { type });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    if (a) toast(`📤 اختار محادثة «${a.name}» من الواتساب`);
+    if (a) toast(`📤 اختر محادثة «${a.name}» من واتساب`);
     try { await navigator.share({ files: [file], text: waCaption(kind, d) }); if (onSent) onSent(); }
-    catch (e) { if (!e || e.name !== 'AbortError') { toast('ما زبطت مشاركة الصورة — منبعتها كنص', 1); waSend(a, waTextFor(kind, d), onSent); } }
+    catch (e) { if (!e || e.name !== 'AbortError') { toast('تعذّرت مشاركة الصورة — ستُرسل نصاً', 1); waSend(a, waTextFor(kind, d), onSent); } }
     return;
   }
   // جهاز ما بيدعم مشاركة الصور (متل الكمبيوتر): منزّل الصورة ومنفتح محادثة الزبون لترفقها
@@ -139,17 +139,17 @@ async function waShareDoc(kind, d, onSent, mode) {
 // موبايل المندوب: من وين تنبعت الرسالة؟
 function repWaAsk(kind, d) {
   const a = waPartyOf(kind, d);
-  if (!a || isWalkin(a.id)) return toast('ما في زبون باسمه على هالمستند — اختار زبون أول', 1);
-  const status = d.waSent && !d.waSkip ? '<p class="ok">✅ المدير بعتها للزبون من قبل.</p>' : d.waReq ? '<p class="muted">📤 مبعوتة للمدير من قبل — بانتظار يبعتها.</p>' : '';
+  if (!a || isWalkin(a.id)) return toast('لا يوجد زبون على هذا المستند — اختر زبوناً أولاً', 1);
+  const status = d.waSent && !d.waSkip ? '<p class="ok">✅ أرسلها المدير إلى الزبون مسبقاً.</p>' : d.waReq ? '<p class="muted">📤 أُرسلت إلى المدير مسبقاً — بانتظار أن يرسلها.</p>' : '';
   const f = modal('📤 إرسال لـ ' + a.name + ' على واتساب', `${status}
     <div class="rc-ways">
-      <button type="button" class="btn wa" id="waMgr">📤 من موبايل المدير <small>(من رقم المحل، وفيها رصيد الزبون)</small></button>
-      <button type="button" class="btn" id="waMine">📱 من موبايلي هلق</button>
+      <button type="button" class="btn wa" id="waMgr">📤 من جهاز المدير <small>(من رقم المحل، ومعها رصيد الزبون)</small></button>
+      <button type="button" class="btn" id="waMine">📱 من جهازي الآن</button>
     </div>`);
   $('#waMgr', f).onclick = () => {
     $('#dlg').close();
     if (!d.waReq || d.waSent) { d.waReq = Date.now(); delete d.waSent; delete d.waSkip; save(); }
-    toast('✓ وصلت للمدير — رح تنبعت للزبون من موبايله'); route();
+    toast('✓ وصلت إلى المدير — سيرسلها إلى الزبون من جهازه'); route();
   };
   $('#waMine', f).onclick = () => { $('#dlg').close(); waSendDoc(kind, d); };
 }
@@ -170,7 +170,7 @@ function waOutboxBar() {
   }
   bar.dataset.n = n;
   bar.style.top = document.getElementById('posReqBar') ? '120px' : '10px';
-  bar.innerHTML = `<span class="notif-ic">📤</span><span class="notif-tx"><b>${n} رسالة من المندوب</b><small>بانتظار تنبعت للزباين — اضغط لتفتح</small></span><button type="button" class="notif-x" aria-label="سكّر">×</button>`;
+  bar.innerHTML = `<span class="notif-ic">📤</span><span class="notif-tx"><b>${n} رسالة من المندوب</b><small>بانتظار إرسالها إلى الزبائن — اضغط للفتح</small></span><button type="button" class="notif-x" aria-label="إغلاق">×</button>`;
 }
 /* ---- تعديلات المندوب يلي انرفضت (المدير كان عدّل نفس الفاتورة قبله): بتوصل للمدير يقرّر ---- */
 function rejectsBar() {
@@ -198,26 +198,26 @@ function rejDiff(kind, a, b) {
     const sum = d => { const m = new Map(); (d.lines || []).forEach(l => { const o = m.get(l.item) || { q: 0, p: num(l.price) }; o.q += num(l.qty); m.set(l.item, o); }); return m; };
     const A = sum(a), B = sum(b);
     [...new Set([...A.keys(), ...B.keys()])].forEach(k => {
-      const s = o => (o ? `${fmt(o.q)} × ${fmt(o.p)}` : '— (مو موجودة)'), x = s(A.get(k)), y = s(B.get(k));
+      const s = o => (o ? `${fmt(o.q)} × ${fmt(o.p)}` : '— (غير موجودة)'), x = s(A.get(k)), y = s(B.get(k));
       if (x !== y) rows.push(`<tr><td>📦 ${esc(itn(k))}</td><td>${esc(x)}</td><td class="rej-new">${esc(y)}</td></tr>`);
     });
   }
-  return rows.length ? table(['', 'عندك هلق', 'تعديل المندوب'], rows.join(''), '', 'rej-tbl') : '<p class="muted">ما في فرق بالأرقام (تغيّرت تفاصيل صغيرة بس).</p>';
+  return rows.length ? table(['', 'لديك الآن', 'تعديل المندوب'], rows.join(''), '', 'rej-tbl') : '<p class="muted">لا يوجد فرق في الأرقام (تغيّرت تفاصيل صغيرة فقط).</p>';
 }
 V.rejects = (id, q, view) => {
   const list = window.Cloud ? Cloud.rejects() : [];
   const card = (x, i) => {
     const cur = db[x.kind].find(d => d.id === x.id), d = x.data || cur;
-    const what = !x.data ? `<p class="bad">المندوب حاول <b>يحذف</b> هالـ${x.kind === 'invoices' ? 'فاتورة' : 'سند'}.</p>`
-      : !cur ? '<p class="bad">إنت كنت حاذفها — إذا اعتمدت تعديله بترجع.</p>'
+    const what = !x.data ? `<p class="bad">حاول المندوب <b>حذف</b> ${x.kind === 'invoices' ? 'هذه الفاتورة' : 'هذا السند'}.</p>`
+      : !cur ? '<p class="bad">كنت قد حذفتها — إذا اعتمدت تعديله تعود.</p>'
       : rejDiff(x.kind, cur, x.data);
     return `<div class="card rej-row"><b>${esc(rejDocName(x.kind, d))}</b> <small class="muted">· مندوب: ${esc(x.rep || '؟')}${x.at && !isNaN(new Date(x.at)) ? ' · ' + esc(new Date(x.at).toLocaleString('sv-SE').slice(0, 16)) : ''}</small>
       ${what}
-      <div class="acts"><button class="btn pri" data-act="ok" data-id="${i}">✓ اعتمد تعديله</button><button class="btn" data-act="no" data-id="${i}">✕ تجاهل (خلّي نسختي)</button></div></div>`;
+      <div class="acts"><button class="btn pri" data-act="ok" data-id="${i}">✓ اعتماد تعديله</button><button class="btn" data-act="no" data-id="${i}">✕ تجاهل (الإبقاء على نسختي)</button></div></div>`;
   };
-  view.innerHTML = head('⚠️ تعديلات المندوب يلي ما انقبلت', '<a class="btn" href="#/">رجوع</a>') +
-    (list.length ? `<p class="muted">المندوب عدّل هدول وهو بلا نت، بس إنت كنت عدّلتهن قبله (أو مو مسموحله)، فالسيرفر رفض تعديله وضلّت نسختك. شوف الفرق وقرّر.</p>${list.map(card).join('')}`
-      : '<div class="card"><p class="muted">✅ ما في شي بانتظارك.</p></div>');
+  view.innerHTML = head('⚠️ تعديلات المندوب غير المقبولة', '<a class="btn" href="#/">رجوع</a>') +
+    (list.length ? `<p class="muted">عدّل المندوب هذه المستندات دون اتصال، لكنك كنت قد عدّلتها قبله (أو أن التعديل غير مسموح له)، فرفض السيرفر تعديله وبقيت نسختك. اطّلع على الفرق وقرّر.</p>${list.map(card).join('')}`
+      : '<div class="card"><p class="muted">✅ لا يوجد شيء بانتظارك.</p></div>');
   onAct(view, {
     ok: async (i, b) => {
       const x = list[+i]; if (!x) return; b.disabled = true;
@@ -231,7 +231,7 @@ V.rejects = (id, q, view) => {
     },
     no: async (i, b) => {
       const x = list[+i]; if (!x) return; b.disabled = true;
-      try { await Cloud.rejDone(x); toast('تمام — ضلّت نسختك'); } catch (e) { toast('ما زبط (تأكد من النت): ' + e.message, 1); }
+      try { await Cloud.rejDone(x); toast('تم — بقيت نسختك'); } catch (e) { toast('تعذّر ذلك (تأكد من الاتصال بالإنترنت): ' + e.message, 1); }
       route();
     },
   });
@@ -242,16 +242,16 @@ V.outbox = (id, q, view) => {
   const row = ({ kind, d }, i) => {
     const a = waPartyOf(kind, d), amt = kind === 'invoices' ? invTotals(d).net : num(d.amount);
     return `<div class="card ob-row"><div><b>${kind === 'invoices' ? esc(INV_TYPES[d.type] || 'فاتورة') : d.type === 'receipt' ? 'سند قبض' : 'سند دفع'} رقم ${esc(d.no)}</b> — ${esc(a ? a.name : '؟')}<br>
-      <small class="muted">${esc(d.date)} · ${fmt(amt)} ${esc(docSym(d))}${d.rep ? ' · مندوب: ' + esc(d.rep) : ''}${a && a.phone ? '' : ' · <span class="bad">ما في رقم للزبون</span>'}</small></div>
-      <div class="acts"><button class="btn wa${i ? '' : ' pri'}" data-act="send" data-id="${i}">📤 ابعت</button><button class="btn" data-act="skip" data-id="${i}" title="ما بدي ابعتها">✕</button></div></div>`;
+      <small class="muted">${esc(d.date)} · ${fmt(amt)} ${esc(docSym(d))}${d.rep ? ' · مندوب: ' + esc(d.rep) : ''}${a && a.phone ? '' : ' · <span class="bad">لا يوجد رقم للزبون</span>'}</small></div>
+      <div class="acts"><button class="btn wa${i ? '' : ' pri'}" data-act="send" data-id="${i}">📤 إرسال</button><button class="btn" data-act="skip" data-id="${i}" title="تخطّي دون إرسال">✕</button></div></div>`;
   };
-  view.innerHTML = head('📤 رسائل للزباين', '<a class="btn" href="#/">رجوع</a>') +
-    (list.length ? `<p class="muted">فواتير وقبوضات عملها المندوب وطلب تنبعت للزبون من موبايلك. اكبس «ابعت» ← بتنفتح محادثة الزبون ${db.settings.waMode === 'img' ? 'والصورة منسوخة ← الصقها' : 'والرسالة جاهزة'} ← اكبس إرسال بالواتساب وارجع لهون.</p>${list.map(row).join('')}`
-      : '<div class="card"><p class="muted">✅ ما في رسائل بانتظار الإرسال.</p></div>');
+  view.innerHTML = head('📤 رسائل إلى الزبائن', '<a class="btn" href="#/">رجوع</a>') +
+    (list.length ? `<p class="muted">فواتير ومقبوضات أنشأها المندوب وطلب إرسالها إلى الزبون من جهازك. اضغط «إرسال» ← تُفتح محادثة الزبون ${db.settings.waMode === 'img' ? 'والصورة منسوخة ← الصقها' : 'والرسالة جاهزة'} ← اضغط إرسال في واتساب ثم عد إلى هنا.</p>${list.map(row).join('')}`
+      : '<div class="card"><p class="muted">✅ لا توجد رسائل بانتظار الإرسال.</p></div>');
   onAct(view, {
-    send: i => { const it = list[+i]; if (!it) return; const a = waPartyOf(it.kind, it.d); if (!a) return toast('الزبون مش موجود', 1);
+    send: i => { const it = list[+i]; if (!it) return; const a = waPartyOf(it.kind, it.d); if (!a) return toast('الزبون غير موجود', 1);
       waSendDoc(it.kind, it.d, () => { it.d.waSent = Date.now(); save(); setTimeout(route, 400); }); },
-    skip: i => { const it = list[+i]; if (!it || !confirm('ما بدك تبعت هالرسالة؟ (بتنشال من الصندوق)')) return; it.d.waSent = Date.now(); it.d.waSkip = 1; save(); route(); },
+    skip: i => { const it = list[+i]; if (!it || !confirm('ألا تريد إرسال هذه الرسالة؟ (ستُزال من الصندوق)')) return; it.d.waSent = Date.now(); it.d.waSkip = 1; save(); route(); },
   });
   waOutboxBar();
 };
@@ -272,9 +272,9 @@ const stashText = x => {
 function stashHtml() {
   const x = window.Cloud && Cloud.info().stash; if (!x || !x.docs || !x.docs.length) return '';
   const inv = x.docs.filter(d => d.kind === 'invoices').length, vch = x.docs.length - inv;
-  return `<div class="card warn-card"><p><b>⚠️ في ${inv ? inv + ' فاتورة' : ''}${inv && vch ? ' و' : ''}${vch ? vch + ' سند' : ''} ما وصلوا للمدير</b> (انعملوا بلا نت قبل ما ينوقف هالموبايل).</p>
-    <p class="muted">محفوظين عالموبايل، <b>وبيرتفعوا لحالهن</b> إذا المدير فعّلك من جديد. أو ابعتهن للمدير هلق:</p>
-    <div class="acts"><button type="button" class="btn pri" id="stashWa">📤 ابعتهن للمدير بالواتساب</button></div></div>`;
+  return `<div class="card warn-card"><p><b>⚠️ يوجد ${inv ? inv + ' فاتورة' : ''}${inv && vch ? ' و' : ''}${vch ? vch + ' سند' : ''} لم تصل إلى المدير</b> (أُنشئت دون اتصال قبل إيقاف هذا الجهاز).</p>
+    <p class="muted">وهي محفوظة على الجهاز، <b>وتُرفع تلقائياً</b> إذا أعاد المدير تفعيلك. أو أرسلها إلى المدير الآن:</p>
+    <div class="acts"><button type="button" class="btn pri" id="stashWa">📤 أرسلها إلى المدير عبر واتساب</button></div></div>`;
 }
 function bindStash(view) {
   const b = $('#stashWa', view); if (!b) return;
@@ -286,43 +286,43 @@ const isStandalone = () => { try { return matchMedia('(display-mode: standalone)
 function installCardHtml() {
   if (isStandalone()) return '';
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const how = ios ? 'من Safari: كبّس زر المشاركة <b>⬆️</b> ← <b>«إضافة إلى الشاشة الرئيسية»</b>'
-    : 'من Chrome: كبّس <b>⋮</b> (فوق) ← <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b>';
-  return `<div class="card" id="installCard" style="text-align:center"><p><b>📲 نزّل نقطة البيع كتطبيق</b></p>
-    <p class="muted">بتطلع أيقونة عالشاشة الرئيسية وبتفتح لحالها بلا المتصفح — وبتشتغل بلا نت.</p>
-    ${window.__installEvt ? '<div class="acts" style="justify-content:center"><button type="button" class="btn pri" id="installNow">📲 تثبيت هلق</button></div>' : `<p class="muted" style="margin:0">${how}</p>`}</div>`;
+  const how = ios ? 'من Safari: اضغط زر المشاركة <b>⬆️</b> ← <b>«إضافة إلى الشاشة الرئيسية»</b>'
+    : 'من Chrome: اضغط <b>⋮</b> (في الأعلى) ← <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b>';
+  return `<div class="card" id="installCard" style="text-align:center"><p><b>📲 ثبّت نقطة البيع كتطبيق</b></p>
+    <p class="muted">تظهر أيقونة على الشاشة الرئيسية وتُفتح مباشرة دون المتصفح — وتعمل دون إنترنت.</p>
+    ${window.__installEvt ? '<div class="acts" style="justify-content:center"><button type="button" class="btn pri" id="installNow">📲 التثبيت الآن</button></div>' : `<p class="muted" style="margin:0">${how}</p>`}</div>`;
 }
 function bindInstall(view) {
   const b = $('#installNow', view); if (!b) return;
   b.onclick = async () => {
     const e = window.__installEvt; if (!e) return;
     e.prompt(); const r = await e.userChoice.catch(() => null); window.__installEvt = null;
-    if (r && r.outcome === 'accepted') { const c = $('#installCard'); if (c) c.remove(); toast('✓ انضافت نقطة البيع عالشاشة الرئيسية'); } else route();
+    if (r && r.outcome === 'accepted') { const c = $('#installCard'); if (c) c.remove(); toast('✓ أُضيفت نقطة البيع إلى الشاشة الرئيسية'); } else route();
   };
 }
 
 /* ------------------------- لوحة صاحب البرنامج: اشتراكات كل المحلات ------------------------- */
 V.admin = async (id, q, view) => {
   if (!window.Cloud || !Cloud.info().admin) return go('#/settings');
-  view.innerHTML = '<div class="ph"><h2>👑 الاشتراكات</h2></div><p class="muted">⏳ عم يحمّل…</p>';
+  view.innerHTML = '<div class="ph"><h2>👑 الاشتراكات</h2></div><p class="muted">⏳ جارٍ التحميل…</p>';
   let list;
-  try { list = await Cloud.adminList() || []; } catch (e) { view.innerHTML = `<div class="card"><p class="bad">ما زبط: ${esc(e.message)}</p></div>`; return; }
+  try { list = await Cloud.adminList() || []; } catch (e) { view.innerHTML = `<div class="card"><p class="bad">تعذّر التحميل: ${esc(e.message)}</p></div>`; return; }
   if (location.hash !== '#/admin') return;
   const day = t => (t ? isoLocal(new Date(t)) : '—');
   const status = c => {
-    if (!c.paid_until) return '<b class="pos">♾ بلا حد</b>';
+    if (!c.paid_until) return '<b class="pos">♾ دون حد</b>';
     const left = Math.ceil((Date.parse(c.paid_until) - Date.now()) / 864e5);
-    return left > 0 ? `<b class="${left <= 7 ? 'bad' : 'pos'}">✅ لـ ${day(c.paid_until)}</b> <small class="muted">(باقي ${left} يوم)</small>` : `<b class="neg">⛔ خلص ${day(c.paid_until)}</b>`;
+    return left > 0 ? `<b class="${left <= 7 ? 'bad' : 'pos'}">✅ حتى ${day(c.paid_until)}</b> <small class="muted">(بقي ${left} يوم)</small>` : `<b class="neg">⛔ انتهى ${day(c.paid_until)}</b>`;
   };
   const n = { all: list.length, on: list.filter(c => !c.paid_until || Date.parse(c.paid_until) > Date.now()).length };
   view.innerHTML = `<div class="ph"><h2>👑 الاشتراكات</h2></div>
-  <p class="muted">${n.all} محل — ${n.on} شغّال، ${n.all - n.on} خلص. أي محل جديد بياخد <b>شهر تجربة</b> لحاله، وبعدها بيصير للقراءة بس (ما بينمسح شي).</p>
+  <p class="muted">${n.all} محل — ${n.on} فعّال، ${n.all - n.on} منتهٍ. يحصل كل محل جديد على <b>شهر تجربة</b> تلقائياً، ثم يصبح للقراءة فقط (لا يُحذف شيء).</p>
   ${list.map(c => `<div class="card" data-id="${esc(c.id)}">
     <h3 style="margin:0">${esc(c.name || '—')}</h3>
-    <p class="muted" style="margin:4px 0">${esc(c.email || '')} · انعمل ${day(c.created_at)} · ${fmt(c.recs || 0)} سجل · آخر شغل ${day(c.last_at)}</p>
+    <p class="muted" style="margin:4px 0">${esc(c.email || '')} · أُنشئ ${day(c.created_at)} · ${fmt(c.recs || 0)} سجل · آخر نشاط ${day(c.last_at)}</p>
     <p style="margin:4px 0">${status(c)}</p>
-    <div class="adm-row"><button class="btn pri" data-add="1">+ شهر</button><button class="btn pri" data-add="12">+ سنة</button><button class="btn" data-set="inf">♾ بلا حد</button><button class="btn red" data-set="stop">⛔ وقّف</button></div>
-  </div>`).join('') || '<p class="muted">ما في محلات.</p>'}`;
+    <div class="adm-row"><button class="btn pri" data-add="1">+ شهر</button><button class="btn pri" data-add="12">+ سنة</button><button class="btn" data-set="inf">♾ دون حد</button><button class="btn red" data-set="stop">⛔ إيقاف</button></div>
+  </div>`).join('') || '<p class="muted">لا توجد محلات.</p>'}`;
   view.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     const card = b.closest('[data-id]'), c = list.find(x => x.id === card.dataset.id); if (!c) return;
@@ -331,10 +331,10 @@ V.admin = async (id, q, view) => {
       // التمديد من آخر الاشتراك (أو من اليوم إذا خالص)
       const d = new Date(Math.max(Date.now(), c.paid_until ? Date.parse(c.paid_until) : Date.now()));
       d.setMonth(d.getMonth() + Number(b.dataset.add)); until = d.toISOString();
-    } else if (b.dataset.set === 'inf') { if (!confirm(`«${c.name}» بلا حد (ما بيخلص أبداً)؟`)) return; until = null; }
-    else { if (!confirm(`توقيف «${c.name}» هلق؟ بيصير للقراءة بس (ما بينمسح شي)`)) return; until = new Date().toISOString(); }
+    } else if (b.dataset.set === 'inf') { if (!confirm(`جعل «${c.name}» دون حد (لا ينتهي أبداً)؟`)) return; until = null; }
+    else { if (!confirm(`إيقاف «${c.name}» الآن؟ يصبح للقراءة فقط (لا يُحذف شيء)`)) return; until = new Date().toISOString(); }
     b.disabled = true;
-    try { await Cloud.adminSet(c.id, until); toast('✓ ' + c.name + ': ' + (until ? 'لـ ' + day(until) : 'بلا حد')); route(); }
-    catch (err) { b.disabled = false; toast('ما زبط: ' + err.message, 1); }
+    try { await Cloud.adminSet(c.id, until); toast('✓ ' + c.name + ': ' + (until ? 'حتى ' + day(until) : 'دون حد')); route(); }
+    catch (err) { b.disabled = false; toast('تعذّر ذلك: ' + err.message, 1); }
   };
 };
