@@ -451,10 +451,16 @@ V.report = (type, q, view) => {
       if (b <= 0) return toast('اكتب سعر الشراء', 1);
       if (priceBad(it.sellPrice, b)) return toast(priceBadMsg(it.name, it.sellPrice, b), 1);
       const old = num(it.buyPrice);
+      // فواتير «شراء المواد السالبة» انعملت بالسعر القديم: منسألك قبل ما نعدّلها (ممكن تكون مدفوعة للمورد)
+      const invs = db.invoices.filter(i => i.early && i.type === 'purchase' && (i.cur || 'base') === 'base' && i.lines.some(l => l.item === id && num(l.price) === old));
+      let fixInv = false;
+      if (invs.length) {
+        const lst = invs.slice(0, 8).map(i => `• فاتورة شراء رقم ${i.no} (${i.date})${i.party ? ' — ' + accName(i.party) : ''}${i.pay === 'cash' ? ' — نقدي (مدفوعة)' : paidBase(i) > 0 ? ' — عليها دفعة' : ''}`).join('\n');
+        fixInv = confirm(`${it.name}: في ${invs.length} فاتورة «شراء المواد السالبة» فيها هالمادة بالسعر القديم (${fmt(old)}):\n${lst}${invs.length > 8 ? '\n…' : ''}\n\nبدك تعدّل سعرها فيهن كمان لـ ${fmt(b)}؟ (بيتغيّر مجموعهن وحساب المورد)\n\n«إلغاء» = بتتعدّل بطاقة المادة بس`);
+      }
       it.buyPrice = b; delete it.autoBuy; it.buyOk = 1;
-      // فواتير «شراء المواد السالبة» انعملت بالسعر القديم ← منعدّلها كمان
       let n = 0;
-      db.invoices.filter(i => i.early && i.type === 'purchase' && (i.cur || 'base') === 'base').forEach(i => i.lines.forEach(l => { if (l.item === id && num(l.price) === old) { l.price = b; n++; } }));
+      if (fixInv) invs.forEach(i => i.lines.forEach(l => { if (l.item === id && num(l.price) === old) { l.price = b; n++; } }));
       save(); toast(`✅ ${it.name}: سعر الشراء ${fmt(b)}${n ? ' — وتعدّل بفاتورة شراء المواد السالبة' : ''}`); route();
     },
   });

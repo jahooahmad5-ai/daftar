@@ -123,4 +123,21 @@ module.exports = [
       assert.deepStrictEqual(p.errors, []);
     },
   },
+  {
+    name: 'تصليح سعر الشراء من التقرير: بيسأل قبل ما يعدّل فواتير «شراء المواد السالبة» — «إلغاء» بيعدّل البطاقة بس',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER, dialog: 'dismiss' });
+      await p.evaluate(() => {
+        db.items.push({ id: 'au', code: '1', name: 'سكر', sellPrice: 1000 }); fillPrices(db.items[db.items.length - 1]);
+        db.invoices.push({ id: 's1', type: 'sale', no: '1', date: daysAgo(2), pay: 'cash', cashAcc: 'cash', party: '', cur: 'base', rate: '', lines: [{ item: 'au', qty: 10, price: 1000 }], discount: 0, created: 1 });
+        db.invoices.push({ id: 'nb', type: 'purchase', early: true, no: 1, date: daysAgo(2), pay: 'cash', cashAcc: 'cash', party: '', cur: 'base', rate: '', lines: [{ item: 'au', qty: 10, price: 800 }], discount: 0, created: 0 });
+        save();
+      });
+      await p.go('#/report/autobuy');
+      await p.fill('[data-buy=au]', '900'); await p.click('[data-act=fixbuy][data-id=au]'); await p.waitForTimeout(400);
+      const r = await p.evaluate(() => [db.items.find(i => i.id === 'au').buyPrice, db.invoices.find(i => i.id === 'nb').lines[0].price]);
+      assert.deepStrictEqual(r, [900, 800], 'البطاقة تعدّلت، والفاتورة القديمة ما انلمست');
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
 ];
