@@ -19,19 +19,20 @@ select pg_temp.expect('owner creates company', pg_temp.run('boss', $$insert into
 insert into members(company_id,user_id) values ('11111111-1111-1111-1111-111111111111','00000000-0000-0000-0000-00000000000b');
 select pg_temp.expect('owner adds item', pg_temp.run('boss', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','items','it1','{"sellPrice":1000}')$$), 'rows:1');
 select pg_temp.expect('owner adds invoice', pg_temp.run('boss', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','invoices','own1','{"no":1}')$$), 'rows:1');
+select pg_temp.expect('owner adds rep box', pg_temp.run('boss', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','accounts','box_m','{"name":"صندوق المندوب: محمد","repBox":"محمد"}')$$), 'rows:1');
 
 select pg_temp.expect('rep reads items', pg_temp.run('rep', $$select count(*)::text from records where kind='items'$$), '1');
-select pg_temp.expect('rep writes own invoice', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','invoices','r1','{"rep":"محمد"}') on conflict (company_id,kind,id) do update set data=excluded.data$$), 'rows:1');
-select pg_temp.expect('rep edits own invoice', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','invoices','r1','{"rep":"محمد","x":1}') on conflict (company_id,kind,id) do update set data=excluded.data$$), 'rows:1');
-select pg_temp.expect('rep writes receipt', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','vouchers','v1','{"rep":"محمد"}')$$), 'rows:1');
+select pg_temp.expect('rep writes own invoice', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','invoices','r1','{"rep":"محمد","type":"sale","pay":"credit","lines":[{"qty":1,"price":10}]}') on conflict (company_id,kind,id) do update set data=excluded.data$$), 'rows:1');
+select pg_temp.expect('rep edits own invoice', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','invoices','r1','{"rep":"محمد","type":"sale","pay":"credit","lines":[{"qty":1,"price":10}],"x":1}') on conflict (company_id,kind,id) do update set data=excluded.data$$), 'rows:1');
+select pg_temp.expect('rep writes receipt', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','vouchers','v1','{"rep":"محمد","type":"receipt","amount":5,"acc":"c","cashAcc":"box_m"}')$$), 'rows:1');
 select pg_temp.expect('rep updates seq', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','seq','main','{}') on conflict (company_id,kind,id) do update set data=excluded.data$$), 'rows:1');
 select pg_temp.expect('rep invoice without rep name', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','invoices','r2','{}')$$), 'denied');
 select pg_temp.expect('rep changes price (upsert)', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','items','it1','{"sellPrice":1}') on conflict (company_id,kind,id) do update set data=excluded.data$$), 'denied');
 select pg_temp.expect('rep changes price (update)', pg_temp.run('rep', $$update records set data='{"sellPrice":1}' where kind='items'$$), 'rows:0');
-select pg_temp.expect('rep edits boss invoice', pg_temp.run('rep', $$update records set data='{"rep":"محمد"}' where id='own1'$$), 'rows:0');
-select pg_temp.expect('rep writes invoice r3', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','invoices','r3','{"rep":"محمد"}')$$), 'rows:1');
-select pg_temp.expect('boss edits rep invoice', pg_temp.run('boss', $$update records set data='{"rep":"محمد","boss":1}' where id='r3'$$), 'rows:1');
-select pg_temp.expect('rep upsert on invoice boss edited is rejected (not silent)', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','invoices','r3','{"rep":"محمد","x":2}') on conflict (company_id,kind,id) do update set data=excluded.data$$), 'denied');
+select pg_temp.expect('rep edits boss invoice', pg_temp.run('rep', $$update records set data='{"rep":"محمد","type":"sale","pay":"credit","lines":[{"qty":1,"price":10}]}' where id='own1'$$), 'rows:0');
+select pg_temp.expect('rep writes invoice r3', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','invoices','r3','{"rep":"محمد","type":"sale","pay":"credit","lines":[{"qty":1,"price":10}]}')$$), 'rows:1');
+select pg_temp.expect('boss edits rep invoice', pg_temp.run('boss', $$update records set data='{"rep":"محمد","type":"sale","pay":"credit","lines":[{"qty":1,"price":10}],"boss":1}' where id='r3'$$), 'rows:1');
+select pg_temp.expect('rep upsert on invoice boss edited is rejected (not silent)', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','invoices','r3','{"rep":"محمد","type":"sale","pay":"credit","lines":[{"qty":1,"price":10}],"x":2}') on conflict (company_id,kind,id) do update set data=excluded.data$$), 'denied');
 select pg_temp.expect('rep soft-deletes', pg_temp.run('rep', $$update records set deleted=true where id='r1'$$), 'denied');
 select pg_temp.expect('rep hard-deletes', pg_temp.run('rep', $$delete from records where id='r1'$$), 'rows:0');
 select pg_temp.expect('rep adds new item', pg_temp.run('rep', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','items','it9','{"sellPrice":1}')$$), 'denied');
@@ -43,8 +44,8 @@ select pg_temp.expect('stranger writes', pg_temp.run('x', $$insert into records(
 select pg_temp.expect('stranger takes number', pg_temp.run('x', $$select take_no('11111111-1111-1111-1111-111111111111','sale',0)::text$$), 'denied');
 select pg_temp.expect('stranger reads counters', pg_temp.run('x', $$select count(*)::text from counters$$), 'denied');
 
-select pg_temp.expect('owner edits rep invoice', pg_temp.run('boss', $$update records set data='{"rep":"محمد","fixed":1}' where id='r1'$$), 'rows:1');
-select pg_temp.expect('rep blocked after owner edit', pg_temp.run('rep', $$update records set data='{"rep":"محمد"}' where id='r1'$$), 'rows:0');
+select pg_temp.expect('owner edits rep invoice', pg_temp.run('boss', $$update records set data='{"rep":"محمد","type":"sale","pay":"credit","lines":[{"qty":1,"price":10}],"fixed":1}' where id='r1'$$), 'rows:1');
+select pg_temp.expect('rep blocked after owner edit', pg_temp.run('rep', $$update records set data='{"rep":"محمد","type":"sale","pay":"credit","lines":[{"qty":1,"price":10}]}' where id='r1'$$), 'rows:0');
 select pg_temp.expect('owner deletes', pg_temp.run('boss', $$delete from records where id='v1'$$), 'rows:1');
 select pg_temp.expect('price unchanged', (select data->>'sellPrice' from records where id='it1'), '1000');
 
@@ -158,3 +159,25 @@ select pg_temp.expect('collector sees deletion', pg_temp.coll($$select count(*):
 select pg_temp.expect('owner stops collector', pg_temp.run('boss', $$select revoke_pos('11111111-1111-1111-1111-111111111111','00000000-0000-0000-0000-0000000000e1')$$), 'ok');
 select pg_temp.expect('stopped collector reads nothing', pg_temp.coll($$select count(*)::text from records$$), '0');
 select pg_temp.expect('collector row removed', (select count(*)::text from collectors), '0');
+
+-- المندوب العادي: السيرفر بيتأكد من الأرقام والصندوق (مش بس البرنامج)
+create or replace function pg_temp.repw(id text, d text) returns text language sql as $f$
+  select pg_temp.run('rep', format($q$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111',%L,%L,%L)$q$, split_part(id, ':', 1), split_part(id, ':', 2), d))
+$f$;
+select pg_temp.expect('rep: credit sale ok', pg_temp.repw('invoices:k1', '{"rep":"محمد","type":"sale","pay":"credit","lines":[{"qty":2,"price":100}],"discount":50}'), 'rows:1');
+select pg_temp.expect('rep: cash sale into own box ok', pg_temp.repw('invoices:k2', '{"rep":"محمد","type":"sale","pay":"cash","cashAcc":"box_m","lines":[{"qty":1,"price":100}]}'), 'rows:1');
+select pg_temp.expect('rep: cash sale into main cash', pg_temp.repw('invoices:k3', '{"rep":"محمد","type":"sale","pay":"cash","cashAcc":"cash","lines":[{"qty":1,"price":100}]}'), 'denied');
+select pg_temp.expect('rep: cash sale into another rep box', pg_temp.repw('invoices:k4', '{"rep":"محمد","type":"sale","pay":"cash","cashAcc":"box_s","lines":[{"qty":1,"price":100}]}'), 'denied');
+select pg_temp.expect('rep: purchase invoice', pg_temp.repw('invoices:k5', '{"rep":"محمد","type":"purchase","pay":"credit","lines":[{"qty":1,"price":100}]}'), 'denied');
+select pg_temp.expect('rep: sale return', pg_temp.repw('invoices:k6', '{"rep":"محمد","type":"saleReturn","pay":"credit","lines":[{"qty":1,"price":100}]}'), 'denied');
+select pg_temp.expect('rep: negative qty', pg_temp.repw('invoices:k7', '{"rep":"محمد","type":"sale","pay":"credit","lines":[{"qty":-5,"price":100}]}'), 'denied');
+select pg_temp.expect('rep: negative price', pg_temp.repw('invoices:k8', '{"rep":"محمد","type":"sale","pay":"credit","lines":[{"qty":1,"price":-100}]}'), 'denied');
+select pg_temp.expect('rep: discount bigger than invoice', pg_temp.repw('invoices:k9', '{"rep":"محمد","type":"sale","pay":"credit","lines":[{"qty":1,"price":100}],"discount":500}'), 'denied');
+select pg_temp.expect('rep: negative discount', pg_temp.repw('invoices:k10', '{"rep":"محمد","type":"sale","pay":"credit","lines":[{"qty":1,"price":100}],"discount":-500}'), 'denied');
+select pg_temp.expect('rep: lines not a list', pg_temp.repw('invoices:k11', '{"rep":"محمد","type":"sale","pay":"credit","lines":"x"}'), 'denied');
+select pg_temp.expect('rep: receipt into own box ok', pg_temp.repw('vouchers:k12', '{"rep":"محمد","type":"receipt","amount":100,"acc":"c","cashAcc":"box_m"}'), 'rows:1');
+select pg_temp.expect('rep: payment voucher', pg_temp.repw('vouchers:k13', '{"rep":"محمد","type":"payment","amount":100,"acc":"c","cashAcc":"box_m"}'), 'denied');
+select pg_temp.expect('rep: receipt into main cash', pg_temp.repw('vouchers:k14', '{"rep":"محمد","type":"receipt","amount":100,"acc":"c","cashAcc":"cash"}'), 'denied');
+select pg_temp.expect('rep: receipt with zero amount', pg_temp.repw('vouchers:k15', '{"rep":"محمد","type":"receipt","amount":0,"acc":"c","cashAcc":"box_m"}'), 'denied');
+select pg_temp.expect('rep: receipt into another rep box', pg_temp.repw('vouchers:k16', '{"rep":"محمد","type":"receipt","amount":100,"acc":"c","cashAcc":"box_s"}'), 'denied');
+select pg_temp.expect('owner still writes anything', pg_temp.run('boss', $$insert into records(company_id,kind,id,data) values ('11111111-1111-1111-1111-111111111111','invoices','k17','{"type":"purchase","pay":"cash","cashAcc":"cash","lines":[]}')$$), 'rows:1');

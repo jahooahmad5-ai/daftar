@@ -151,21 +151,51 @@ begin
   end if;
   return false;
 end $$;
--- المحصّل بيكتب بس: سند قبض باسمه، لزبون من زباينه، على صندوقه (والترقيم)
-create or replace function public.coll_can_write(c uuid, k text, d jsonb) returns boolean
+-- رقم من jsonb (نص أو رقم) — فاضي أو غلط = null
+create or replace function public.jnum(t text) returns numeric
+language plpgsql immutable as $$
+begin
+  if t is null or btrim(t) = '' then return null; end if;
+  return t::numeric;
+exception when others then return null;
+end $$;
+-- شو بيقبل السيرفر من موبايل المندوب/المحصّل (مش بس البرنامج): ولو حدا لعب بالموبايل
+--   المندوب: فاتورة مبيع بأرقام صحيحة (كميات موجبة، أسعار مش سالبة، حسم بين صفر ومجموع الفاتورة)،
+--            النقدي بصندوقه هو، وسند قبض بس على صندوقه
+--   المحصّل: سند قبض بس، لزبون من زباينه، على صندوقه — ولا فواتير
+create or replace function public.rep_can_write(c uuid, k text, d jsonb) returns boolean
 language plpgsql security definer stable set search_path = public as $$
-declare cn text; ca text[];
+declare cn text; ca text[]; coll boolean; g numeric := 0; q numeric; pr numeric; l jsonb;
 begin
   select name, accounts into cn, ca from public.collectors where company_id = c and user_id = auth.uid();
-  if not found then return true; end if;
+  coll := found;
   if k = 'seq' then return true; end if;
-  return k = 'vouchers' and d->>'type' = 'receipt' and d->>'rep' = cn and d->>'acc' = any(ca)
-    and exists (select 1 from public.records r where r.company_id = c and r.kind = 'accounts' and r.id = d->>'cashAcc' and not r.deleted and r.data->>'repBox' = cn);
+  if d is null or coalesce(d->>'rep', '') = '' then return false; end if;
+  if k = 'vouchers' then
+    if d->>'type' is distinct from 'receipt' or coalesce(public.jnum(d->>'amount'), 0) <= 0 then return false; end if;
+    if coll and (d->>'rep' is distinct from cn or not (d->>'acc' = any(ca))) then return false; end if;
+    return exists (select 1 from public.records r where r.company_id = c and r.kind = 'accounts' and r.id = d->>'cashAcc' and not r.deleted and r.data->>'repBox' = d->>'rep');
+  end if;
+  if k = 'invoices' then
+    if coll or d->>'type' is distinct from 'sale' or jsonb_typeof(d->'lines') is distinct from 'array' then return false; end if;
+    for l in select * from jsonb_array_elements(d->'lines') loop
+      q := public.jnum(l->>'qty'); pr := coalesce(public.jnum(l->>'price'), 0);
+      if q is null or q <= 0 or pr < 0 then return false; end if;
+      g := g + q * pr;
+    end loop;
+    if coalesce(public.jnum(d->>'discount'), 0) < 0 or coalesce(public.jnum(d->>'addition'), 0) < 0
+       or coalesce(public.jnum(d->>'discount'), 0) > g + coalesce(public.jnum(d->>'addition'), 0) + 0.01 then return false; end if;
+    if d->>'pay' = 'cash' then
+      return exists (select 1 from public.records r where r.company_id = c and r.kind = 'accounts' and r.id = d->>'cashAcc' and not r.deleted and r.data->>'repBox' = d->>'rep');
+    end if;
+    return d->>'pay' = 'credit';
+  end if;
+  return false;
 end $$;
 revoke execute on function public.can_read(uuid, text, text, jsonb) from public, anon;
-revoke execute on function public.coll_can_write(uuid, text, jsonb) from public, anon;
+revoke execute on function public.rep_can_write(uuid, text, jsonb) from public, anon;
 grant execute on function public.can_read(uuid, text, text, jsonb) to authenticated;
-grant execute on function public.coll_can_write(uuid, text, jsonb) to authenticated;
+grant execute on function public.rep_can_write(uuid, text, jsonb) to authenticated;
 
 -- السجلات: صاحب الشركة بيعمل كل شي. باقي الأعضاء (المندوبين) بيقروا،
 -- وبيكتبوا فواتيرهم وسنداتهم بس (لازم يكون عليها اسم مندوب)، وما بيمسحوا ولا بيعدّلوا شي مش إلهن
@@ -180,14 +210,14 @@ drop policy if exists records_rep_insert on public.records;
 create policy records_rep_insert on public.records for insert to authenticated
   with check (public.is_member(company_id) and deleted = false and (
     kind = 'seq' or (kind in ('invoices', 'vouchers') and coalesce(data->>'rep', '') <> ''))
-    and public.coll_can_write(company_id, kind, data));
+    and public.rep_can_write(company_id, kind, data));
 drop policy if exists records_rep_update on public.records;
 create policy records_rep_update on public.records for update to authenticated
   using (public.is_member(company_id) and (
     kind = 'seq' or (kind in ('invoices', 'vouchers') and updated_by = auth.uid() and deleted = false)))
   with check (public.is_member(company_id) and deleted = false and (
     kind = 'seq' or (kind in ('invoices', 'vouchers') and coalesce(data->>'rep', '') <> ''))
-    and public.coll_can_write(company_id, kind, data));
+    and public.rep_can_write(company_id, kind, data));
 
 grant usage on schema public to authenticated;
 grant select, insert, update on public.companies to authenticated;
@@ -385,3 +415,6 @@ do $$ begin
 exception when others then
   raise notice 'ما قدرنا نفعّل التنظيف اليومي (pg_cron): % — فيك تشغّل select public.cleanup_orphan_users(); بإيدك', sqlerrm;
 end $$;
+
+-- تنظيف: الدالة القديمة انحلّ محلها rep_can_write
+drop function if exists public.coll_can_write(uuid, text, jsonb);
