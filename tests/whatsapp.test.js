@@ -365,6 +365,12 @@ module.exports = [
       await p.waitForFunction(() => (window.__shared || []).length === 2, null, { timeout: 10000 });
       sh = (await p.evaluate(() => window.__shared))[1];
       assert.strictEqual(sh.name, 'سند قبض [9] أحمد.pdf'); assert.strictEqual(sh.head, '%PDF-1.4');
+      // زر «📄 مشاركة PDF» بنافذة الإيصال: نفس الملف (A4 وبالاسم الجديد)
+      await p.evaluate(() => Receipt.open(db.invoices.find(i => i.id === 'inv1')));
+      await p.click('#rcPdf');
+      await p.waitForFunction(() => (window.__shared || []).length === 3, null, { timeout: 10000 });
+      sh = (await p.evaluate(() => window.__shared))[2];
+      assert.strictEqual(sh.name, 'فاتورة مبيع [4] أحمد.pdf'); assert.deepStrictEqual(sh.box.map(v => Math.round(+v)), [595, 842]);
       assert.deepStrictEqual(p.errors, []);
     },
   },
