@@ -458,32 +458,241 @@ const Receipt = (() => {
     setTimeout(() => window.print(), 150);
   }
 
+  /* ---------- PDF بحجم A4 للواتساب (متل فواتير برامج المحاسبة): رأس فيه بيانات الفاتورة والشعار والشركة،
+     بعدين الحساب، وجدول المواد — وإذا طالت الفاتورة بتصير أكتر من صفحة (ورأس الجدول بيتكرر) ---------- */
+  const A4W = 1240, A4H = 1754, AM = 64; // بكسل (١٥٠ نقطة بالإنش) والهامش
+  const PEACH = '#fbe8da', GRAY = '#ececec';
+  const docKind = d => (isVoucher(d) ? (d.type === 'receipt' ? 'سند قبض' : 'سند دفع') : (INV_TYPES[d.type] || 'فاتورة'));
+  // اسم الملف متل: «فاتورة مبيع [23658] محمد مال أبو الزين.pdf»
+  function pdfName(d) {
+    const a = acc(isVoucher(d) ? d.acc : d.party);
+    const nm = a && !(typeof isWalkin === 'function' && isWalkin(a.id)) ? ' ' + a.name : '';
+    return `${docKind(d)} [${d.no}]${nm}`.replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').replace(/\s+/g, ' ').trim() + '.pdf';
+  }
+  function a4Pages(d) {
+    const s = db.settings, isV = isVoucher(d), a = acc(isV ? d.acc : d.party), cs = s.currency || 'ل.س';
+    const walk = !a || (typeof isWalkin === 'function' && isWalkin(a.id));
+    const L = AM, R = A4W - AM, TW = R - L, BOT = A4H - AM - 60;
+    const pages = []; let x, y;
+    const F = (sz, b) => `${b ? 'bold ' : ''}${sz}px ${FONT}`;
+    const newPage = () => {
+      const c = document.createElement('canvas'); c.width = A4W; c.height = A4H; x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, A4W, A4H); x.fillStyle = '#000'; x.strokeStyle = '#000';
+      x.textBaseline = 'middle'; x.direction = 'rtl'; x.lineWidth = 1.5; pages.push(c); y = AM;
+    };
+    // نص بسطر واحد، وإذا ما وسع بيصغر الخط شوي وبعدين بيتقص بـ «…»
+    const T = (str, xx, yy, o = {}) => {
+      let t = String(str ?? ''), sz = o.size || 24; const max = o.max || 1e9;
+      x.font = F(sz, o.bold); while (sz > (o.size || 24) * 0.75 && x.measureText(t).width > max) x.font = F(--sz, o.bold);
+      if (x.measureText(t).width > max) { while (t.length > 1 && x.measureText(t + '…').width > max) t = t.slice(0, -1); t += '…'; }
+      x.textAlign = o.align || 'right'; x.fillStyle = o.color || '#000'; x.fillText(t, xx, yy); x.fillStyle = '#000';
+    };
+    const wrap = (str, max, sz, b) => {
+      x.font = F(sz, b); const out = [];
+      String(str ?? '').split(/\n/).forEach(para => {
+        let cur = '';
+        for (const w of para.trim().split(/\s+/)) { if (!w) continue; const tr = cur ? cur + ' ' + w : w; if (x.measureText(tr).width > max && cur) { out.push(cur); cur = w; } else cur = tr; }
+        out.push(cur);
+      });
+      return out.length ? out : [''];
+    };
+    const box = (x0, y0, w, h, fill) => { if (fill) { x.fillStyle = fill; x.fillRect(x0, y0, w, h); x.fillStyle = '#000'; } x.strokeRect(x0, y0, w, h); };
+
+    /* الرأس: يمين = جدول (التاريخ، التوقيت، الرقم، العملة) — النص = الشعار — يسار = الشركة */
+    const tm = d.created ? new Date(d.created) : null;
+    const info = [['التاريخ', d.date], ['التوقيت', tm ? tm.toTimeString().slice(0, 8) : ''], [isV ? 'رقم السند' : 'رقم الفاتورة', d.no], ['العملة', docCurName(d)]];
+    if (d.rep) info.push(['المندوب', d.rep]);
+    const head = () => {
+      const rh = 44, lw = 150, vw = 270, hH = Math.max(info.length * rh, 200);
+      info.forEach(([k, v], i) => {
+        const yy = y + i * rh;
+        box(R - lw, yy, lw, rh, PEACH); box(R - lw - vw, yy, vw, rh);
+        T(k, R - 12, yy + rh / 2, { size: 22, bold: 1, max: lw - 20 });
+        T(v, R - lw - 12, yy + rh / 2, { size: 23, max: vw - 24 });
+      });
+      // الشركة باليسار
+      const cw = 400; box(L, y, cw, hH, PEACH);
+      const cl = [[s.company, 30, 1], ...String(s.receiptHeader || '').split(/\n/).map(t => [t, 21, 0]), [s.address, 21, 0], [s.phone ? 'هاتف: ' + s.phone : '', 21, 0]].filter(r => String(r[0] || '').trim());
+      let cy = y + 30;
+      cl.forEach(([t, sz, b]) => wrap(t, cw - 30, sz, b).forEach(ln => { if (cy < y + hH - 10) T(ln, L + cw - 15, cy, { size: sz, bold: b, max: cw - 30 }); cy += sz * 1.45; }));
+      // الشعار بالنص
+      const midL = L + cw + 20, midR = R - lw - vw - 20, mw = midR - midL;
+      if (logoImg && mw > 40) {
+        const h = Math.min(hH - 20, 180), w = Math.min(mw, logoImg.width * h / logoImg.height), hh = logoImg.height * w / logoImg.width;
+        x.drawImage(logoImg, midL + (mw - w) / 2, y + (hH - hh) / 2, w, hh);
+      }
+      y += hH + 26;
+    };
+    // عنوان بالنص بين خطين: «مبيع - آجل» / «سند قبض»
+    const title = str => {
+      x.font = F(32, 1); const tw = x.measureText(str).width;
+      x.fillRect(L, y + 24, (TW - tw) / 2 - 24, 2); x.fillRect(R - (TW - tw) / 2 + 24, y + 24, (TW - tw) / 2 - 24, 2);
+      T(str, A4W / 2, y + 24, { size: 32, bold: 1, align: 'center' }); y += 66;
+    };
+    // بيانات الحساب: الاسم والعنوان يمين، والموبايل يسار
+    const party = () => {
+      const rh = 46, lw = 160, half = TW / 2;
+      const nameLbl = isV ? (d.type === 'receipt' ? 'استلمنا من' : 'دفعنا إلى') : 'اسم الحساب';
+      const rows = [[nameLbl, walk ? (isV ? '' : 'زبون عام') : a.name, 'رقم الموبايل', walk ? '' : (a.phone || '')]];
+      if (!walk && a.address) rows.push(['العنوان', a.address, '', '']);
+      rows.forEach(([k1, v1, k2, v2]) => {
+        box(R - lw, y, lw, rh, PEACH); box(L + half, y, half - lw, rh);
+        T(k1, R - 12, y + rh / 2, { size: 22, bold: 1, max: lw - 20 }); T(v1, R - lw - 12, y + rh / 2, { size: 25, bold: 1, max: half - lw - 24 });
+        if (k2) {
+          box(L + half - lw - 20, y, lw, rh, PEACH); box(L, y, half - lw - 20, rh);
+          T(k2, L + half - 32, y + rh / 2, { size: 22, bold: 1, max: lw - 20 }); T(v2, L + half - lw - 32, y + rh / 2, { size: 24, max: half - lw - 44 });
+        }
+        y += rh;
+      });
+      y += 24;
+    };
+    // قبل ما نرسم شي طوله h: إذا ما في محل بهالصفحة منفتح صفحة جديدة (ومنعيد رأس الجدول إذا لزم)
+    const room = (h, again) => { if (y + h <= BOT) return false; newPage(); T(`تابع — ${docKind(d)} رقم ${d.no}`, R, y + 16, { size: 22, bold: 1 }); y += 50; if (again) again(); return true; };
+
+    // جدول المبالغ (يسار): البيان | المبلغ | (بالقديم)
+    const money = (rows, x0, w) => {
+      const rh = 46, old = oldOn(), lw = old ? w * 0.42 : w * 0.55, vw = old ? (w - lw) / 2 : w - lw;
+      if (old) { room(rh); box(x0 + w - lw, y, lw, rh, GRAY); box(x0 + vw, y, vw, rh, GRAY); box(x0, y, vw, rh, GRAY); T(`جديد ${cs}`, x0 + vw * 1.5, y + rh / 2, { size: 21, bold: 1, align: 'center' }); T(`قديم ${cs}`, x0 + vw / 2, y + rh / 2, { size: 21, bold: 1, align: 'center' }); y += rh; }
+      rows.forEach(r => {
+        if (!r) return; room(rh);
+        const [k, v, o = {}] = r, fill = o.hi ? PEACH : null;
+        box(x0 + w - lw, y, lw, rh, fill || '#fafafa'); T(k, x0 + w - 12, y + rh / 2, { size: 22, bold: o.bold, max: lw - 20 });
+        if (old && o.base != null) { box(x0 + vw, y, vw, rh, fill); box(x0, y, vw, rh, fill); T(fmt(v), x0 + vw * 1.5, y + rh / 2, { size: 24, bold: o.bold, align: 'center', max: vw - 16 }); T(oldAmt(o.base), x0 + vw / 2, y + rh / 2, { size: 24, bold: o.bold, align: 'center', max: vw - 16 }); }
+        else { box(x0, y, old ? vw * 2 : vw, rh, fill); T(typeof v === 'number' ? `${fmt(v)} ${o.sym || (old ? '' : cs)}`.trim() : v, x0 + (old ? vw : vw / 2), y + rh / 2, { size: 24, bold: o.bold, align: 'center', max: (old ? vw * 2 : vw) - 16 }); }
+        y += rh;
+      });
+    };
+    const tail = (signs) => {
+      if (d.note) { const ls = wrap('ملاحظات: ' + d.note, TW, 22); room(ls.length * 34 + 10); ls.forEach(l => { T(l, R, y + 16, { size: 22 }); y += 34; }); y += 10; }
+      const stamp = s.receiptStamp !== '0' && s.company && s.company !== 'اسم المنشأة';
+      const sl = String(s.receiptHeader || s.address || '').split(/\n/).map(t => t.trim()).filter(Boolean).slice(0, 4);
+      const sh = stamp ? Math.round(70 + sl.length * 26) + 80 : 0;
+      room(Math.max(90, sh) + 20);
+      y += 20;
+      T(signs[0], R - 120, y + 16, { size: 24, bold: 1, align: 'center' }); T(signs[1], L + 120, y + 16, { size: 24, bold: 1, align: 'center' });
+      x.fillRect(R - 230, y + 80, 220, 1.5); x.fillRect(L + 10, y + 80, 220, 1.5);
+      if (stamp) { x.save(); x.translate(A4W / 2 - 300, y - 10); drawStamp(x, { name: s.company, lines: sl }, 600, 0, sh, 1); x.restore(); }
+      y += Math.max(100, sh);
+      if (s.receiptFooter) { room(40); T(s.receiptFooter, A4W / 2, y + 16, { size: 22, bold: 1, align: 'center', max: TW }); y += 40; }
+    };
+
+    newPage(); head();
+    if (isV) {
+      const base = r2(num(d.amount) * docRate(d));
+      title(d.type === 'receipt' ? 'سند قبض' : 'سند دفع'); party();
+      const rows = [['المبلغ', num(d.amount), { bold: 1, hi: 1, base, sym: docSym(d) }]];
+      if (d.cur === 'fx') rows.push(['سعر الصرف', fmt(d.rate)], ['المعادل', base, { base }]);
+      const VB = typeof isSeller === 'function' && isSeller() ? null : vBalances(d);
+      if (VB && (isUnder(a.id, 'customers') || isUnder(a.id, 'suppliers'))) {
+        const cust = a.type === 'asset', word = b => (Math.abs(b) < 0.001 ? 'الحساب مسدّد' : (b > 0) === cust ? 'الباقي عليكم' : 'الباقي لكم');
+        rows.push(['الحساب قبل الدفعة', Math.abs(VB.before), { base: Math.abs(VB.before) }], [word(VB.after), Math.abs(VB.after), { bold: 1, hi: 1, base: Math.abs(VB.after) }]);
+      }
+      money(rows, L, TW);
+      y += 14; try { const ls = wrap(moneyWords(d.amount, d), TW, 23, 1); ls.forEach(l => { T(l, R, y + 16, { size: 23, bold: 1 }); y += 36; }); } catch (e) { /* */ }
+      tail(d.type === 'receipt' ? ['توقيع المستلم', 'توقيع الدافع'] : ['توقيع المحاسب', 'توقيع المستلم']);
+    } else {
+      const inv = d, t = invTotals(inv), k = docRate(inv);
+      title(`${{ sale: 'مبيع', purchase: 'شراء', saleReturn: 'مرتجع مبيع', purchaseReturn: 'مرتجع شراء' }[inv.type] || ''} - ${inv.pay === 'cash' ? 'نقدي' : 'آجل'}`);
+      party();
+      // جدول المواد
+      const hasCp = s.receiptCp !== '0';
+      const cols = [['#', 60], ['المادة', 0], ['الوحدة', 110], ['الكمية', 110], ['السعر', 160], ...(hasCp ? [['سعر المستهلك', 160]] : []), ['الإجمالي', 190]];
+      const fixed = cols.reduce((a2, c2) => a2 + c2[1], 0); cols[1][1] = TW - fixed;
+      const thead = () => { let xr = R; cols.forEach(([h, w]) => { box(xr - w, y, w, 48, GRAY); T(h, xr - w / 2, y + 24, { size: 22, bold: 1, align: 'center', max: w - 10 }); xr -= w; }); y += 48; };
+      thead();
+      inv.lines.forEach((l, i) => {
+        const it = db.items.find(z => z.id === l.item) || {}, cp = num(l.cp) || num(it.consumerPrice);
+        const cells = [String(i + 1), lineName(l, it), it.unit || '', fmt(l.qty), fmt(l.price), ...(hasCp ? [cp ? fmt(cp) : ''] : []), fmt(num(l.qty) * num(l.price))];
+        const nl = wrap(cells[1], cols[1][1] - 20, 23), rh = Math.max(46, nl.length * 32 + 14);
+        room(rh, thead);
+        let xr = R;
+        cols.forEach(([, w], ci) => {
+          box(xr - w, y, w, rh, i % 2 ? '#fbfbfb' : null);
+          if (ci === 1) nl.forEach((ln, li) => T(ln, xr - 10, y + 7 + 16 + li * 32, { size: 23 }));
+          else T(cells[ci], xr - w / 2, y + rh / 2, { size: 23, align: 'center', max: w - 10, bold: ci === cols.length - 1 });
+          xr -= w;
+        });
+        y += rh;
+      });
+      room(46); T(`عدد المواد: ${inv.lines.length}    مجموع الكميات: ${fmt(inv.lines.reduce((z, l) => z + num(l.qty), 0))}`, R, y + 26, { size: 22, bold: 1 }); y += 60;
+      // المبالغ (نفس ترتيب الإيصال): مجموع الفاتورة ← القديم ← كامل الحساب ← الدفعة ← الرصيد الحالي
+      const netB = r2(t.net * k), sgn = ['sale', 'purchase'].includes(inv.type) ? 1 : -1;
+      const paidB = inv.pay === 'cash' ? netB : paidFor(inv);
+      const B = typeof isSeller === 'function' && isSeller() ? null : balances(inv);
+      const rows = [];
+      if (t.disc || t.add) {
+        rows.push(['الإجمالي', t.gross, { base: r2(t.gross * k), sym: docSym(inv) }]);
+        if (t.disc) rows.push(['الحسم', t.disc, { base: r2(t.disc * k), sym: docSym(inv) }]);
+        if (t.add) rows.push([`إضافة${inv.addNote ? ' (' + inv.addNote + ')' : ''}`, t.add, { base: r2(t.add * k), sym: docSym(inv) }]);
+      }
+      if (inv.cur === 'fx') rows.push([`الصافي (${docSym(inv)})`, `${fmt(t.net)} × ${fmt(inv.rate)}`]);
+      rows.push(['مجموع الفاتورة', netB, { bold: 1, base: netB }]);
+      if (B) {
+        rows.push(['الحساب القديم', B.before, { base: B.before }], ['كامل الحساب', r2(B.after + paidB * sgn), { bold: 1, base: r2(B.after + paidB * sgn) }],
+          ['الدفعة', paidB, { base: paidB }], ['رصيد الحساب الحالي', B.after, { bold: 1, hi: 1, base: B.after }]);
+      } else if (!walk) {
+        rows.push(['الدفعة', paidB, { base: paidB }]);
+        const rest = r2(netB - paidB);
+        if (inv.type === 'sale' && Math.abs(rest) >= 0.01) rows.push([rest > 0 ? 'الباقي عليكم من هذه الفاتورة' : 'الباقي لكم (زيادة دفعة)', Math.abs(rest), { bold: 1, hi: 1, base: Math.abs(rest) }]);
+      }
+      const y0 = y, mw = Math.min(640, TW * 0.58);
+      money(rows, L, mw);
+      // المبلغ كتابةً يمين جدول المبالغ (إذا لسا بنفس الصفحة)
+      try {
+        const ls = wrap(moneyWords(t.net, inv), TW - mw - 40, 22, 1);
+        if (y > y0 && pages.length && y0 + ls.length * 34 < BOT) { let yy = y0; ls.forEach(l => { T(l, R, yy + 20, { size: 22, bold: 1 }); yy += 34; }); y = Math.max(y, yy); }
+      } catch (e) { /* */ }
+      y += 20;
+      tail(['توقيع المستلم', 'توقيع المحاسب']);
+    }
+    // تذييل كل صفحة: تاريخ الطباعة، رقم التواصل، ورقم الصفحة
+    const now = new Date();
+    pages.forEach((c, i) => {
+      x = c.getContext('2d'); x.direction = 'rtl'; x.textBaseline = 'middle';
+      x.fillStyle = '#000'; x.fillRect(L, A4H - AM - 40, TW, 1.5);
+      T(s.phone ? `للاستفسار: ${s.phone}` : s.company, R, A4H - AM - 12, { size: 19, max: TW / 2 });
+      T(`تاريخ الطباعة ${today()} ${now.toTimeString().slice(0, 5)}`, A4W / 2, A4H - AM - 12, { size: 19, align: 'center' });
+      T(`صفحة ${i + 1} من ${pages.length}`, L, A4H - AM - 12, { size: 19, align: 'left' });
+    });
+    return pages;
+  }
+  async function pdfA4(d) {
+    await loadLogo();
+    return pdfBlob(a4Pages(d), { wmm: 210, hmm: 297, q: 0.9 });
+  }
+
   /* ---------- PDF: صفحة وحدة بعرض ورق الإيصال، فيها صورة الإيصال (بلا مكتبات وبيشتغل بلا نت) ---------- */
+  // canvas: صورة وحدة (صفحة بعرض ورق الإيصال) — أو مصفوفة صور، كل وحدة صفحة (o.wmm × o.hmm، متل A4)
   function pdfBlob(canvas, o = {}) {
-    const mm = o.mm || (String(db.settings.paperWidth) === '58' ? 58 : 80);
-    const W = mm * 72 / 25.4, H = W * canvas.height / canvas.width; // بالنقاط
-    // خلفية بيضا (الـ JPEG ما بيدعم الشفافية)
-    const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
-    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(canvas, 0, 0);
-    const b64 = c.toDataURL('image/jpeg', o.q || 0.92).split(',')[1], bin = atob(b64);
-    const img = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) img[i] = bin.charCodeAt(i);
+    const list = Array.isArray(canvas) ? canvas : [canvas], n = list.length;
+    const mm = o.wmm || o.mm || (String(db.settings.paperWidth) === '58' ? 58 : 80);
+    const W = mm * 72 / 25.4; // بالنقاط
     const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
     const add = d => { const u = typeof d === 'string' ? enc.encode(d) : d; parts.push(u); len += u.length; };
-    const obj = (n, body, stream) => {
-      offs[n] = len; add(`${n} 0 obj\n${body}\n`);
+    const obj = (k, body, stream) => {
+      offs[k] = len; add(`${k} 0 obj\n${body}\n`);
       if (stream) { add('stream\n'); add(stream); add('\nendstream\n'); }
       add('endobj\n');
     };
     const f = v => v.toFixed(2);
-    const content = `q ${f(W)} 0 0 ${f(H)} 0 0 cm /Im0 Do Q`;
     add('%PDF-1.4\n');
     obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
-    obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-    obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(W)} ${f(H)}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
-    obj(4, `<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.length} >>`, img);
-    obj(5, `<< /Length ${content.length} >>`, content);
-    const xref = len;
-    add(`xref\n0 6\n0000000000 65535 f \n${[1, 2, 3, 4, 5].map(n => String(offs[n]).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+    // كل صفحة ٣ أغراض: الصفحة، الصورة، والمحتوى
+    obj(2, `<< /Type /Pages /Kids [${list.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] /Count ${n} >>`);
+    list.forEach((cv, i) => {
+      const H = o.hmm ? o.hmm * 72 / 25.4 : W * cv.height / cv.width, p = 3 + i * 3;
+      // خلفية بيضا (الـ JPEG ما بيدعم الشفافية)
+      const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(cv, 0, 0);
+      const bin = atob(c.toDataURL('image/jpeg', o.q || 0.92).split(',')[1]);
+      const img = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) img[j] = bin.charCodeAt(j);
+      const content = `q ${f(W)} 0 0 ${f(H)} 0 0 cm /Im0 Do Q`;
+      obj(p, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(W)} ${f(H)}] /Resources << /XObject << /Im0 ${p + 1} 0 R >> >> /Contents ${p + 2} 0 R >>`);
+      obj(p + 1, `<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.length} >>`, img);
+      obj(p + 2, `<< /Length ${content.length} >>`, content);
+    });
+    const xref = len, cnt = 3 + n * 3;
+    add(`xref\n0 ${cnt}\n0000000000 65535 f \n${Array.from({ length: cnt - 1 }, (_, i) => String(offs[i + 1]).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${cnt} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
     return new Blob(parts, { type: 'application/pdf' });
   }
   async function shareFile(blob, name) {
@@ -558,6 +767,6 @@ const Receipt = (() => {
       else { toast(`❌ تعذّرت الطباعة بالبلوتوث — ${nm} محفوظ${isVoucher(inv) ? '' : 'ة'}، جرّب طريقة أخرى`, 1); open(inv); }
     }
   }
-  return { open, pdfBlob, printDirect, warm, pill, build: (inv, opt) => make(inv, opt), buildVoucher, picture, pdf: pdfDoc, escpos, loadLogo, balances, vBalances };
+  return { open, pdfBlob, printDirect, warm, pill, build: (inv, opt) => make(inv, opt), buildVoucher, picture, pdf: pdfDoc, pdfA4, pdfName, a4Pages, escpos, loadLogo, balances, vBalances };
 })();
 window.Receipt = Receipt;
