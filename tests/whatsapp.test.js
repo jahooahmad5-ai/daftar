@@ -339,7 +339,7 @@ module.exports = [
     },
   },
   {
-    name: 'PDF: الفاتورة والسند بينبعتوا ملف PDF كامل (صفحة 80مم، وفيها صورة الإيصال بدقة عالية)',
+    name: 'PDF: الفاتورة والسند بينبعتوا ملف PDF بصفحة A4، واسمه «فاتورة مبيع [4] أحمد.pdf» متل برامج المحاسبة',
     fn: async base => {
       const p = await page(base, { cloud: OWNER });
       await setup(p);
@@ -349,21 +349,22 @@ module.exports = [
         navigator.share = async data => {
           const f = data.files[0], t = new TextDecoder('latin1').decode(new Uint8Array(await f.arrayBuffer()));
           (window.__shared = window.__shared || []).push({ name: f.name, type: f.type, size: f.size, head: t.slice(0, 8), tail: t.trimEnd().slice(-5),
-            w: +(/\/Width (\d+)/.exec(t) || [])[1], box: (/\/MediaBox \[0 0 ([\d.]+)/.exec(t) || [])[1], text: data.text });
+            w: +(/\/Width (\d+)/.exec(t) || [])[1], box: (/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)/.exec(t) || []).slice(1), pages: +(/\/Count (\d+)/.exec(t) || [])[1], text: data.text });
         };
       });
       await p.go('#/invoice/inv1'); await p.click('[data-act=wa]');
       await p.waitForFunction(() => (window.__shared || []).length === 1, null, { timeout: 10000 });
       let sh = (await p.evaluate(() => window.__shared))[0];
-      assert.strictEqual(sh.name, 'invoice-4.pdf'); assert.strictEqual(sh.type, 'application/pdf');
+      assert.strictEqual(sh.name, 'فاتورة مبيع [4] أحمد.pdf'); assert.strictEqual(sh.type, 'application/pdf');
       assert.strictEqual(sh.head, '%PDF-1.4'); assert.strictEqual(sh.tail, '%%EOF');
-      assert.strictEqual(sh.w, 1152, 'الصورة جوّا الـ PDF لازم تكون بالدقة العالية');
-      assert.strictEqual(Math.round(+sh.box), 227, 'الصفحة لازم تكون بعرض 80مم');
-      assert.match(sh.text, /فاتورة مبيع رقم 4/);
+      assert.strictEqual(sh.w, 1240, 'الصورة جوّا الـ PDF بدقة 150 نقطة بالإنش');
+      assert.deepStrictEqual(sh.box.map(v => Math.round(+v)), [595, 842], 'الصفحة لازم تكون A4');
+      assert.strictEqual(sh.pages, 1);
+      assert.strictEqual(sh.text, undefined, 'الملف لحاله بلا نص (متل ما بيطلع بالواتساب)');
       await p.go('#/vouchers'); await p.click('tr[data-id="vr1"]'); await p.waitForTimeout(150); await p.click('[data-act=share]'); await p.click('#vWa');
       await p.waitForFunction(() => (window.__shared || []).length === 2, null, { timeout: 10000 });
       sh = (await p.evaluate(() => window.__shared))[1];
-      assert.strictEqual(sh.name, 'receipt-9.pdf'); assert.strictEqual(sh.head, '%PDF-1.4');
+      assert.strictEqual(sh.name, 'سند قبض [9] أحمد.pdf'); assert.strictEqual(sh.head, '%PDF-1.4');
       assert.deepStrictEqual(p.errors, []);
     },
   },

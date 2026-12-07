@@ -119,14 +119,15 @@ function waPasteHelp(a, open, share) {
 async function waShareDoc(kind, d, onSent, mode) {
   const a = waPartyOf(kind, d);
   let blob = null;
-  try { toast(mode === 'pdf' ? '📄 جارٍ تجهيز ملف PDF…' : '🖼 جارٍ تجهيز الصورة…'); blob = mode === 'pdf' ? await Receipt.pdf(d) : await Receipt.picture(d); } catch (e) { /* */ }
+  try { toast(mode === 'pdf' ? '📄 جارٍ تجهيز ملف PDF…' : '🖼 جارٍ تجهيز الصورة…'); blob = mode === 'pdf' ? await (Receipt.pdfA4 || Receipt.pdf)(d) : await Receipt.picture(d); } catch (e) { /* */ }
   if (!blob) return waSend(a, waTextFor(kind, d), onSent);
-  // اسم الملف بالإنجليزي: بعض الأجهزة بتغيّر الأسماء العربية لـ «download»
-  const type = mode === 'pdf' ? 'application/pdf' : 'image/png';
-  const name = `${kind === 'invoices' ? 'invoice' : d.type === 'receipt' ? 'receipt' : 'payment'}-${d.no}.${mode === 'pdf' ? 'pdf' : 'png'}`, file = new File([blob], name, { type });
+  // الـ PDF: صفحة A4 واسمه متل «فاتورة مبيع [23658] اسم الزبون.pdf» (هيك بيطلع بالواتساب) وبلا نص معه
+  // الصورة: اسمها بالإنجليزي (بعض الأجهزة بتغيّر الأسماء العربية لـ «download»)
+  const pdf = mode === 'pdf', type = pdf ? 'application/pdf' : 'image/png';
+  const name = pdf && Receipt.pdfName ? Receipt.pdfName(d) : `${kind === 'invoices' ? 'invoice' : d.type === 'receipt' ? 'receipt' : 'payment'}-${d.no}.${pdf ? 'pdf' : 'png'}`, file = new File([blob], name, { type });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     if (a) toast(`📤 اختر محادثة «${a.name}» من واتساب`);
-    try { await navigator.share({ files: [file], text: waCaption(kind, d) }); if (onSent) onSent(); }
+    try { await navigator.share(pdf ? { files: [file] } : { files: [file], text: waCaption(kind, d) }); if (onSent) onSent(); }
     catch (e) { if (!e || e.name !== 'AbortError') { toast('تعذّرت مشاركة الصورة — ستُرسل نصاً', 1); waSend(a, waTextFor(kind, d), onSent); } }
     return;
   }
