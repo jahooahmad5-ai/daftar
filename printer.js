@@ -740,7 +740,8 @@ const Receipt = (() => {
     $('#rcSys', d).onclick = () => sysPrint(canvas);
     const bt = $('#rcBt', d); if (bt) bt.onclick = () => go(false);
     const pk = $('#rcPick', d); if (pk) pk.onclick = () => { dev = null; ch = null; go(true); };
-    $('#rcPdf', d).onclick = () => { try { shareFile(pdfBlob(canvas), `${isV ? 'سند' : 'فاتورة'}-${inv.no}.pdf`); } catch (e) { toast('تعذّر إنشاء ملف PDF: ' + (e && e.message || e), 1); } };
+    // «مشاركة PDF»: نفس ملف الواتساب — صفحة A4 واسمه «فاتورة مبيع [رقم] اسم الزبون.pdf»
+    $('#rcPdf', d).onclick = async () => { try { toast('📄 جارٍ تجهيز ملف PDF…'); shareFile(await pdfA4(inv), pdfName(inv)); } catch (e) { toast('تعذّر إنشاء ملف PDF: ' + (e && e.message || e), 1); } };
     $('#rcShare', d).onclick = () => canvas.toBlob(async blob => {
       const f = new File([blob], `${isV ? 'سند' : 'فاتورة'}-${inv.no}.png`, { type: 'image/png' });
       if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) {} }
