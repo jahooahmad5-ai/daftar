@@ -349,7 +349,7 @@ V.items = (id, q, view) => {
     del: id => {
       if (db.invoices.some(inv => inv.lines.some(l => l.item === id))) return toast('لا يمكن حذف مادة مستخدمة في فواتير — يمكنك نقلها إلى المهملة 🙈', 1);
       if (!confirm('حذف المادة؟')) return;
-      db.items = db.items.filter(i => i.id !== id); save(); route();
+      db.items = db.items.filter(i => i.id !== id); if (ItemImg.get(id)) ItemImg.set(id, ''); save(); route();
     },
     unhide: id => setHidden([id], false),
     selNone: () => { $$('[data-sel]', view).forEach(c => (c.checked = false)); $('#selAll', view).checked = false; selUpd(); },
@@ -361,7 +361,7 @@ V.items = (id, q, view) => {
       const used = new Set(); db.invoices.forEach(inv => inv.lines.forEach(l => used.add(l.item)));
       const free = ids.filter(id => !used.has(id)), busy = ids.filter(id => used.has(id));
       if (free.length && !confirm(`حذف ${free.length} مادة نهائياً؟${busy.length ? `\n(${busy.length} مادة لها فواتير لن تُحذف)` : ''}`)) return;
-      if (free.length) { db.items = db.items.filter(i => !free.includes(i.id)); save(); toast(`🗑 حُذفت ${free.length} مادة`); }
+      if (free.length) { db.items = db.items.filter(i => !free.includes(i.id)); free.forEach(id => { if (ItemImg.get(id)) ItemImg.set(id, ''); }); save(); toast(`🗑 حُذفت ${free.length} مادة`); }
       if (busy.length && !showHid && confirm(`${busy.length} مادة لها فواتير ولا يمكن حذفها (لأن ذلك يُفسد الحسابات).\nهل تريد نقلها إلى المهملة؟ (لن تظهر بعد ذلك في قائمة المواد)`)) return setHidden(busy, true);
       if (busy.length && (showHid || !free.length)) toast(`${busy.length} مادة لها فواتير لم تُحذف`, 1);
       route();

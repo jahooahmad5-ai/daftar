@@ -84,6 +84,15 @@ function revZoom(d) {
 const normAr = s => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[٠-٩]/g, d => AR_DIG.indexOf(d)).trim();
 const canVoice = () => 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
 
+// شاشة البيع العريضة (كمبيوتر وتابلت بالعرض، 1024 بكسل وأكثر): مستمع واحد لتغيير حجم الشاشة ومستمع واحد للكيبورد،
+// بيشغّلوا دوال الفاتورة المفتوحة هلق بس (ما بيتراكموا مع كل فاتورة بتنفتح)
+const INV_MQ = window.matchMedia('(min-width:1024px)');
+let invMqFn = null, invKeyFn = null;
+{
+  const onMq = () => { if (invMqFn) invMqFn(); };
+  if (INV_MQ.addEventListener) INV_MQ.addEventListener('change', onMq); else if (INV_MQ.addListener) INV_MQ.addListener(onMq);
+  document.addEventListener('keydown', e => { if (invKeyFn) invKeyFn(e); });
+}
 V.invoice = (id, q, view) => {
   const orig = id === 'new' ? null : db.invoices.find(x => x.id === id);
   if (id !== 'new' && !orig) return go('#/invoices');
@@ -144,8 +153,8 @@ V.invoice = (id, q, view) => {
   const payTop = inv.type === 'sale';
   const payFld = field({ k: 'pay', l: 'طريقة الدفع', t: 'select', opts: [['cash', 'نقدي'], ['credit', 'آجل (على الحساب)']] }, inv.pay);
   const payRowH = '<div id="payRow"><span>💵 دفعة</span><input name="payment" type="number" step="any" inputmode="decimal" placeholder="0" value=""><small id="payOld" class="old-eq"></small><small id="payRest" class="pay-rest"></small></div>';
-  // شاشة البيع على الكمبيوتر والتابلت بالعرض (1024 بكسل وأكثر): المواد بصورها على اليمين والسلة على اليسار — بالموبايل نفس الترتيب القديم
-  const mqPos = window.matchMedia('(min-width:1024px)');
+  // شاشة البيع على الكمبيوتر والتابلت بالعرض: المواد بصورها على اليمين والسلة على اليسار — بالموبايل نفس الترتيب القديم
+  const mqPos = INV_MQ;
   const paySeg = `<div class="pay-seg" role="group" aria-label="طريقة الدفع"><button type="button" data-act="payset" data-id="cash">${ico('cash')} نقدي</button><button type="button" data-act="payset" data-id="credit">${ico('clock')} آجل</button></div>`;
   const isSaleNew = inv.type === 'sale' && !orig;
   view.innerHTML = '<div class="pos-lay"><div class="pos-main">' + head(INV_TYPES[inv.type] + (orig ? ` رقم ${esc(orig.no)}${repTagH(orig)}` : ' جديدة' + (isSeller() ? ` — مندوب: ${esc(myRep())}` : '')),
@@ -1048,24 +1057,24 @@ V.invoice = (id, q, view) => {
   };
   // تبديل الشاشة (كمبيوتر ↔ موبايل): «نقدي/آجل والدفعة» بتنتقل لرأس السلة، والشبكة بتنرسم بس على الكمبيوتر
   const posMode = () => {
-    if (!view.contains(scanIn)) { if (mqPos.removeEventListener) mqPos.removeEventListener('change', posMode); else if (mqPos.removeListener) mqPos.removeListener(posMode); return; }
+    if (!view.contains(scanIn)) { if (invMqFn === posMode) invMqFn = null; return; }
     const pt = $('.pay-top', view);
     if (pt && mqPos.matches) { const side = $('.pos-side', view); if (pt.parentElement !== side) side.insertBefore(pt, $('.pos-scroll', view)); }
     else if (pt) { const sw = $('.search-wrap', view); if (pt.parentElement !== sw) sw.insertBefore(pt, $('.scan-row', sw)); }
     renderGrid();
   };
-  if (mqPos.addEventListener) mqPos.addEventListener('change', posMode); else if (mqPos.addListener) mqPos.addListener(posMode);
+  invMqFn = posMode;
   posMode();
   if (!ItemImg.loaded()) ItemImg.load().then(() => { if (view.contains(scanIn)) renderGrid(); });
   // على الكمبيوتر: أي كتابة (أو مسحة باركود) والمؤشر مش بخانة ← بتروح لخانة البحث
   const typeAny = e => {
-    if (!view.contains(scanIn)) return document.removeEventListener('keydown', typeAny);
+    if (!view.contains(scanIn)) { if (invKeyFn === typeAny) invKeyFn = null; return; }
     if (!mqPos.matches || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === ' ' || e.defaultPrevented) return;
     const t = e.target;
     if ((t && t.closest && t.closest('input, textarea, select, [contenteditable], dialog')) || document.querySelector('dialog[open]')) return;
     lineActAt = Date.now(); scanIn.focus({ preventScroll: true });
   };
-  document.addEventListener('keydown', typeAny);
+  invKeyFn = typeAny;
   if (sideSale && !orig && needParty()) setTimeout(() => pickParty(), 60);
   scanIn.addEventListener('focus', () => { if (needParty()) { scanIn.blur(); pickParty(); } });
   // للأوامر الصوتية
