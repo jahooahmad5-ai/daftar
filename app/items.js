@@ -68,6 +68,49 @@ async function scanBarcode(onCode) {
 }
 
 function nextItemCode() { const m = db.items.reduce((x, i) => Math.max(x, parseInt(i.code, 10) || 0), 0); return String(m + 1).padStart(3, '0'); }
+/* ---------- صور المواد ----------
+   محفوظة على هذا الجهاز بس (بقاعدة المتصفح IndexedDB بمفتاح img:رقم المادة) — ما بتنزامن مع السحابة ولا بتكبّر ملف البيانات.
+   الصورة بتتصغّر لـ 320 بكسل قبل الحفظ. المادة بلا صورة: أول حرف من اسمها على لون ثابت إلها */
+const ItemImg = (() => {
+  const map = new Map(); let ready = null, done = false;
+  const load = () => ready || (ready = (window.Store ? Store.keys('img:') : Promise.resolve([]))
+    .then(ks => Promise.all(ks.map(k => Store.get(k).then(v => { if (v) map.set(k.slice(4), v); }))))
+    .catch(() => {}).then(() => { done = true; }));
+  const shrink = file => new Promise((res, rej) => {
+    if (!file || !/^image\//.test(file.type || '')) return rej(new Error('type'));
+    const r = new FileReader();
+    r.onerror = rej;
+    r.onload = () => {
+      const im = new Image();
+      im.onerror = rej;
+      im.onload = () => {
+        const S = 320, k = Math.min(1, S / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+        res(c.toDataURL('image/jpeg', 0.82));
+      };
+      im.src = r.result;
+    };
+    r.readAsDataURL(file);
+  });
+  return {
+    load, shrink,
+    loaded: () => done,
+    get: id => map.get(id) || '',
+    set: (id, url) => {
+      if (url) { map.set(id, url); return window.Store ? Store.put('img:' + id, url).catch(() => toast('تعذّر حفظ الصورة على هذا الجهاز', 1)) : Promise.resolve(); }
+      map.delete(id); return window.Store ? Store.del('img:' + id).catch(() => {}) : Promise.resolve();
+    },
+  };
+})();
+ItemImg.load(); // التخزين بيكون جاهز قبل ما تنحمّل ملفات البرنامج (Store.start)
+// صورة المادة: الصورة إذا موجودة، وإلا أول حرف من اسمها (بلا «ال») على لون ثابت من 8 ألوان
+const itAv = it => {
+  const nm = String((it && it.name) || '').trim().replace(/^ال(?=\S{2})/, '');
+  let h = 0; for (const ch of nm) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return { cls: 'av' + (h % 8), l: (nm.match(/[\p{L}\p{N}]/u) || ['؟'])[0].toUpperCase(), img: it && it.id ? ItemImg.get(it.id) : '' };
+};
+const itAvHtml = (it, cls) => { const a = itAv(it); return a.img ? `<span class="${cls}"><img src="${a.img}" alt="" loading="lazy"></span>` : `<span class="${cls} ${a.cls}" data-l="${esc(a.l)}" aria-hidden="true"></span>`; };
 /* ------------------------- مجموعات المواد (رئيسية ← فرعية) ------------------------- */
 const grp = id => db.groups.find(g => g.id === id);
 const grpKids = id => db.groups.filter(g => (g.parent || null) === (id || null)).sort(byCode);
@@ -169,7 +212,12 @@ function itemForm(it, defGroup, after) {
     { k: 'aliases', l: 'أسماء أخرى (كما تُكتب في طلبيات واتساب — كل اسم في سطر)', t: 'textarea', full: 1 },
   ];
   const vals = it ? { ...it, barcodes: (it.barcodes || []).join('\n'), aliases: (it.aliases || []).join('\n'), variants: variantsText(it) } : { code: nextItemCode(), unit: 'قطعة', group: defGroup && defGroup !== 'none' ? defGroup : '' };
-  const f = modal(it ? 'تعديل مادة' : 'مادة جديدة', fields(fl, vals) +
+  // صورة المادة (اختيارية): undefined = ما تغيّرت، '' = انحذفت، أو الصورة الجديدة
+  let imgNew;
+  const imgFld = `<div class="img-fld">${itAvHtml(it || { name: '' }, 'img-pv')}<div><b>صورة المادة <small>(اختيارية)</small></b><small>تظهر في شاشة البيع، وتُحفظ على هذا الجهاز فقط</small>
+    <span class="img-btns"><label class="btn sm">${ico('image')} ${it && ItemImg.get(it.id) ? 'تغيير الصورة' : 'اختيار صورة'}<input type="file" accept="image/*" id="imgIn" hidden></label>
+    <button type="button" class="btn sm red" id="imgDel"${it && ItemImg.get(it.id) ? '' : ' hidden'}>${ico('trash')} حذف</button></span></div></div>`;
+  const f = modal(it ? 'تعديل مادة' : 'مادة جديدة', imgFld + fields(fl, vals) +
     (canScan() ? `<button type="button" class="btn" id="bcScan" style="margin-top:8px">📷 إضافة باركود بالكاميرا</button>` : '') +
     `<p class="muted" style="font-size:13px;margin:8px 0 0">بقارئ الباركود: اضغط داخل خانة الباركودات وامسح، كل مسحة بسطر جديد.</p>`, {
     onSave: d => {
@@ -190,7 +238,9 @@ function itemForm(it, defGroup, after) {
       fillPrices(o);
       if (priceBad(o.sellPrice, o.buyPrice)) { toast(priceBadMsg('', o.sellPrice, o.buyPrice), 1); return false; }
       if (it && num(it.sellPrice) !== o.sellPrice) o.sellAt = Date.now(); // وقت تعديل سعر المبيع (لتنبيه «السعر ما تعدّل» عند الزباين)
-      if (it) Object.assign(it, o); else db.items.push({ id: uid(), ...o });
+      const nid = it ? it.id : uid();
+      if (it) Object.assign(it, o); else db.items.push({ id: nid, ...o });
+      if (imgNew !== undefined) ItemImg.set(nid, imgNew);
       save(); toast('تم الحفظ');
       if (after) after(it); else route();
     },
@@ -202,6 +252,21 @@ function itemForm(it, defGroup, after) {
     const upd = () => { const v = num(inp.value); h.textContent = v ? `بالعملة القديمة: ${oldAmt(v)}` : ''; };
     inp.addEventListener('input', upd); upd();
   });
+  {
+    const pv = $('.img-pv', f), inp = $('#imgIn', f), del = $('#imgDel', f);
+    const show = url => {
+      if (url) { pv.className = 'img-pv'; pv.removeAttribute('data-l'); pv.innerHTML = `<img src="${url}" alt="">`; }
+      else { const a = itAv({ name: ($('[name=name]', f) || {}).value || (it && it.name) || '' }); pv.className = 'img-pv ' + a.cls; pv.dataset.l = a.l; pv.innerHTML = ''; }
+      del.hidden = !url;
+    };
+    inp.onchange = () => {
+      const file = inp.files && inp.files[0]; inp.value = '';
+      if (file) ItemImg.shrink(file).then(url => { imgNew = url; show(url); }).catch(() => toast('تعذّرت قراءة الصورة — اختر صورة بصيغة JPG أو PNG', 1));
+    };
+    del.onclick = () => { imgNew = ''; show(''); };
+    // المادة بلا صورة: الحرف بيتغيّر مع الاسم وإنت عم تكتبه
+    const ni = $('[name=name]', f); if (ni) ni.addEventListener('input', () => { if (!pv.querySelector('img')) show(''); });
+  }
   const ta = $('[name=barcodes]', f);
   ta.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ta.value = ta.value.replace(/\s*$/, '') + '\n'; } });
   const sb = $('#bcScan', f);
@@ -251,7 +316,7 @@ V.items = (id, q, view) => {
     const s = st[i.id] || { qty: num(i.openQty), avg: num(i.openCost) }, v = s.qty * s.avg; tv += v;
     const low = num(i.minQty) > 0 && s.qty <= num(i.minQty);
     const bcs = i.barcodes || [], gp = i.group && grp(i.group) ? grpPath(i.group) : '';
-    return `<tr data-name="${esc(normAr(itemCodes(i).join(' ') + ' ' + i.name + ' ' + gp))}"><td class="n"><label class="sel-ck"><input type="checkbox" data-sel="${i.id}"><span>${esc(i.code)}</span></label></td><td><span class="it-name" data-act="edit" data-id="${i.id}">${esc(i.name)} <button type="button" class="mini it-ed" data-act="edit" data-id="${i.id}" aria-label="تعديل">✏️</button></span>${gp ? `<br><small class="muted">📂 ${esc(gp)}</small>` : ''}${bcs.length ? `<br><small class="muted">▮▯▮ ${bcs.length === 1 ? esc(bcs[0]) : bcs.length + ' باركود'}</small>` : ''}</td><td>${esc(i.unit || '')}</td>
+    return `<tr data-name="${esc(normAr(itemCodes(i).join(' ') + ' ' + i.name + ' ' + gp))}"><td class="n"><label class="sel-ck"><input type="checkbox" data-sel="${i.id}"><span>${esc(i.code)}</span></label></td><td><div class="it-cell">${itAvHtml(i, 'it-av')}<div><span class="it-name" data-act="edit" data-id="${i.id}">${esc(i.name)} <button type="button" class="mini it-ed" data-act="edit" data-id="${i.id}" aria-label="تعديل">✏️</button></span>${gp ? `<br><small class="muted">📂 ${esc(gp)}</small>` : ''}${bcs.length ? `<br><small class="muted">▮▯▮ ${bcs.length === 1 ? esc(bcs[0]) : bcs.length + ' باركود'}</small>` : ''}</div></div></td><td>${esc(i.unit || '')}</td>
       <td class="n">${low ? `<span class="badge low">${fmt(s.qty)}</span>` : fmt(s.qty)}</td><td class="n">${fmt(s.avg)}</td><td class="n">${fmt(v)}</td><td class="n">${fmt(i.sellPrice)}${oldOn() && i.sellPrice ? `<br><small class="muted">${oldAmt(i.sellPrice)} قديم</small>` : ''}</td><td class="n">${i.consumerPrice ? fmt(i.consumerPrice) + (oldOn() ? `<br><small class="muted">${oldAmt(i.consumerPrice)} قديم</small>` : '') : ''}</td>
       <td class="ac"><a class="mini" href="#/report/itemcard?item=${i.id}">الحركة</a><button class="mini" data-act="edit" data-id="${i.id}">تعديل</button>${showHid ? `<button class="mini" data-act="unhide" data-id="${i.id}">↩️ رجّعها</button>` : ''}<button class="mini red" data-act="del" data-id="${i.id}">حذف</button></td></tr>`;
   }).join('');

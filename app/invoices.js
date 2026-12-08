@@ -8,18 +8,23 @@ V.invoices = (id, q, view) => {
   // فلتر حسب المندوب: الكل / فواتيري / مندوب فلان
   const reps = [...new Set(db.invoices.map(i => i.rep).filter(Boolean))];
   const rf = isSeller() ? myRep() : (q.rep || '');
-  const list = db.invoices.filter(i => (t === 'all' || i.type === t) && (isSeller() ? i.rep === rf : !rf ? true : rf === '-' ? !i.rep : i.rep === rf)).sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
+  // فلتر طريقة الدفع: نقدي / آجل (من «فواتير البيع النقدي والآجل» بالقائمة)
+  const pf = q.pay === 'cash' || q.pay === 'credit' ? q.pay : '';
+  const list = db.invoices.filter(i => (t === 'all' || i.type === t) && (!pf || (pf === 'cash') === (i.pay === 'cash')) && (isSeller() ? i.rep === rf : !rf ? true : rf === '-' ? !i.rep : i.rep === rf)).sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
   let tot = 0, totR = 0;
   const rows = list.map(i => {
     const n = invTotals(i).net, rs = invRest(i); tot += n * docRate(i); totR += rs;
     return `<tr data-act="open" data-id="${esc(i.id)}" data-name="${esc(i.no + ' ' + accName(i.party))}"><td class="n">${esc(i.no)}<small class="m-date">${esc(i.date.slice(5))}</small></td><td><span class="badge ${typeCls(i.type)}">${INV_TYPES[i.type] || ''}</span></td><td class="n">${esc(i.date)}</td>
       <td>${esc(accName(i.party) || '—')}${waBadge(i)}${i.rep && !isSeller() ? `<br><small class="badge rep">مندوب: ${esc(i.rep)}</small>` : ''}</td><td>${i.pay === 'cash' ? 'نقدي' : 'آجل'}</td><td class="n">${fmt(n)} <small class="muted">${esc(docSym(i))}</small></td>${restCell(rs)}</tr>`;
   }).join('');
-  const tab = (k, l) => `<a href="#/invoices?t=${k}${rf ? '&rep=' + encodeURIComponent(rf) : ''}" class="${t === k ? 'on' : ''}">${l}</a>`;
-  const rtab = (k, l) => `<a href="#/invoices?t=${t}${k ? '&rep=' + encodeURIComponent(k) : ''}" class="${rf === k ? 'on' : ''}">${l}</a>`;
+  const pq = pf ? '&pay=' + pf : '';
+  const tab = (k, l) => `<a href="#/invoices?t=${k}${rf ? '&rep=' + encodeURIComponent(rf) : ''}${pq}" class="${t === k ? 'on' : ''}">${l}</a>`;
+  const rtab = (k, l) => `<a href="#/invoices?t=${t}${k ? '&rep=' + encodeURIComponent(k) : ''}${pq}" class="${rf === k ? 'on' : ''}">${l}</a>`;
+  const ptab = (k, l) => `<a href="#/invoices?t=${t}${rf ? '&rep=' + encodeURIComponent(rf) : ''}${k ? '&pay=' + k : ''}" class="${pf === k ? 'on' : ''}">${l}</a>`;
   const repTabs = !isSeller() && reps.length ? `<div class="tabs rep-tabs">${rtab('', 'كل الفواتير')}${rtab('-', 'فواتيري')}${reps.map(r => rtab(r, '🧑‍💼 مندوب: ' + esc(r))).join('')}</div>` : '';
-  view.innerHTML = head(isSeller() ? `فواتيري — مندوب: ${esc(myRep())}` : 'الفواتير', Object.entries(INV_TYPES).map(([k, l]) => `<a class="btn ${k === 'sale' ? 'pri' : ''}" href="#/invoice/new?type=${k}">+ ${l}</a>`).join('')) + `
+  view.innerHTML = head((isSeller() ? `فواتيري — مندوب: ${esc(myRep())}` : 'الفواتير') + (pf ? ` <small>— ${pf === 'cash' ? 'البيع النقدي' : 'البيع الآجل'}</small>` : ''), Object.entries(INV_TYPES).map(([k, l]) => `<a class="btn ${k === 'sale' ? 'pri' : ''}" href="#/invoice/new?type=${k}">+ ${l}</a>`).join('')) + `
     ${repTabs}<div class="tabs">${tab('all', 'الكل')}${Object.entries(INV_TYPES).map(([k, l]) => tab(k, l)).join('')}</div>
+    <div class="tabs pay-tabs">${ptab('', 'نقدي وآجل')}${ptab('cash', 'نقدي')}${ptab('credit', 'آجل')}</div>
     <div class="card"><input class="search" id="q" placeholder="🔎 بحث برقم الفاتورة أو الاسم" style="margin-bottom:10px">
     ${table(['الرقم', 'النوع', 'التاريخ', 'الطرف', 'الدفع', 'الصافي', 'أُضيف إلى الحساب'], rows, t !== 'all' ? `<tr><td></td><td></td><td></td><td>المجموع (بـ ${esc(cur())})</td><td></td><td class="n">${fmt(tot)}</td><td class="n">${fmt(r2(totR))}</td></tr>` : '', 'inv-mini list-inv')}</div>`;
   $('#q', view).oninput = e => { const s = e.target.value.trim(); $$('tbody tr[data-name]', view).forEach(tr => (tr.style.display = tr.dataset.name.includes(s) ? '' : 'none')); };
@@ -139,8 +144,13 @@ V.invoice = (id, q, view) => {
   const payTop = inv.type === 'sale';
   const payFld = field({ k: 'pay', l: 'طريقة الدفع', t: 'select', opts: [['cash', 'نقدي'], ['credit', 'آجل (على الحساب)']] }, inv.pay);
   const payRowH = '<div id="payRow"><span>💵 دفعة</span><input name="payment" type="number" step="any" inputmode="decimal" placeholder="0" value=""><small id="payOld" class="old-eq"></small><small id="payRest" class="pay-rest"></small></div>';
-  view.innerHTML = head(INV_TYPES[inv.type] + (orig ? ` رقم ${esc(orig.no)}${repTagH(orig)}` : ' جديدة' + (isSeller() ? ` — مندوب: ${esc(myRep())}` : '')),
+  // شاشة البيع على الكمبيوتر والتابلت بالعرض (1024 بكسل وأكثر): المواد بصورها على اليمين والسلة على اليسار — بالموبايل نفس الترتيب القديم
+  const mqPos = window.matchMedia('(min-width:1024px)');
+  const paySeg = `<div class="pay-seg" role="group" aria-label="طريقة الدفع"><button type="button" data-act="payset" data-id="cash">${ico('cash')} نقدي</button><button type="button" data-act="payset" data-id="credit">${ico('clock')} آجل</button></div>`;
+  const isSaleNew = inv.type === 'sale' && !orig;
+  view.innerHTML = '<div class="pos-lay"><div class="pos-main">' + head(INV_TYPES[inv.type] + (orig ? ` رقم ${esc(orig.no)}${repTagH(orig)}` : ' جديدة' + (isSeller() ? ` — مندوب: ${esc(myRep())}` : '')),
     `${orig ? `<button class="btn wa" data-act="wa">واتساب</button><button class="btn" data-act="receipt">🧾 إيصال</button><button class="btn" data-act="print">🖨 طباعة</button><button class="btn red" data-act="del">حذف</button><a class="btn" href="#/invoices">رجوع</a>` : ''}`) + `
+
   ${orig && q.saved ? `<div class="saved-ok">✅ الفاتورة رقم ${esc(orig.no)} محفوظة — ${orig.lines.length} مادة، ${fmt(orig.lines.reduce((s, l) => s + num(l.qty), 0))} قطعة</div>` : ''}
   ${negN ? `<div class="draft-note">🛒 أُضيفت ${negN} مادة كميتها بالسالب، كل منها بالكمية الناقصة وبسعر الشراء، وبتاريخ ${esc(inv.date)} (قبل أول عملية بيع لها) ليكون الربح صحيحاً. اختر المورد وطريقة الدفع ثم اضغط حفظ.</div>` : ''}
   <div class="inv-count-d">القطع: <b id="cntPcs">0</b></div>
@@ -148,7 +158,7 @@ V.invoice = (id, q, view) => {
   ${restored ? (orig ? '<div class="draft-note">↩️ استُعيدت التعديلات غير المحفوظة على هذه الفاتورة. <button class="btn" data-act="discard">تراجع عنها</button></div>'
     : '<div class="draft-note">↩️ استُعيدت الفاتورة غير المحفوظة. <button class="btn red" data-act="clearAll">🗑 البدء من جديد</button></div>') : ''}
   <div class="search-wrap">
-    ${payTop ? `<div class="pay-top">${payFld}${payRowH}</div>` : ''}
+    ${payTop ? `<div class="pay-top">${paySeg}${payFld}${payRowH}</div>` : ''}
     <div class="scan-row">
       ${canScan() ? '<button class="sq-btn" data-act="cam" title="مسح بالكاميرا">▮▯▮</button>' : ''}
       <input id="scanIn" type="search" enterkeyhint="search" autocomplete="off" placeholder="أدخل اسم المادة أو الباركود لإضافتها إلى الفاتورة">
@@ -157,6 +167,11 @@ V.invoice = (id, q, view) => {
     <div id="sugg" class="sugg" hidden></div>
   </div>
   <div id="lastAdd" class="last-add" hidden></div>
+  <div class="pt-h" id="ptH"></div><div class="pos-cats" id="posCats"></div><div class="pos-grid" id="posGrid"></div>
+  </div><div class="pos-side">
+  <div class="pos-cart-h"><h3>${ico('cart')} ${inv.type === 'sale' ? 'السلة' : 'المواد'} <span class="badge" id="cartCnt">0</span></h3>
+    <button type="button" class="cust-chip" data-act="custPick" title="${sideSale ? 'اختيار الزبون' : 'اختيار المورد'}">${ico('user')}<span id="custName"></span></button></div>
+  <div class="pos-scroll">
   <div id="ln" class="ln-list"></div>
   ${sideSale && inv.type === 'sale' ? `<button type="button" class="btn more-btn" data-act="more">✏️ تعديل <small id="moreSum"></small></button>` : ''}
   <div id="invMore" ${sideSale && inv.type === 'sale' ? 'hidden' : ''}>
@@ -194,13 +209,20 @@ V.invoice = (id, q, view) => {
   </div>
   </div>
   <p id="limWarn" class="limit-warn" hidden></p>
+  </div>
+  <div class="pos-tot">
+    <div><span>الإجمالي</span><b id="ptGross">0</b></div>
+    <button type="button" data-act="discGo" title="تعديل الحسم والإضافة"><span>${ico('percent')} الحسم</span><b id="ptDisc" dir="ltr">0</b></button>
+    <div id="ptAddR" hidden><span>الإضافة</span><b id="ptAdd" dir="ltr">0</b></div>
+  </div>
   <div class="inv-bar">
-    <div class="inv-bar-sum"><small id="barInfo"></small><small id="prnPill" class="prn-pill"></small><b id="barNet">0</b><small id="barOld" class="old-bar"></small></div>
+    <div class="inv-bar-sum"><small class="bar-lbl">الصافي</small><small id="barInfo"></small><small id="prnPill" class="prn-pill"></small><b id="barNet">0</b><small id="barOld" class="old-bar"></small></div>
     ${sideSale && inv.type === 'sale' ? '<button type="button" class="btn bar-edit" data-act="more">✏️ تعديل <small id="barMoreSum"></small></button>' : ''}
-    ${orig ? '' : '<button class="btn" data-act="saveNew">＋ حفظ وجديد</button>'}
-    <button class="btn pri" data-act="save">${orig ? '💾 حفظ التعديلات' : '💾 حفظ'}</button>
-    <button class="btn prt" data-act="savePrint">🖨 حفظ وطباعة</button>
-  </div>`;
+    ${orig ? '' : `<button class="btn" data-act="saveNew"><span class="lb-m">＋ حفظ وجديد</span><span class="lb-d">${ico('plus')} ${isSaleNew ? 'إتمام وبيع جديد' : 'حفظ وجديد'}</span></button>`}
+    <button class="btn pri" data-act="save">${orig ? '💾 حفظ التعديلات' : `<span class="lb-m">💾 حفظ</span><span class="lb-d">${ico('check')} ${isSaleNew ? 'إتمام البيع' : 'حفظ'}</span>`}</button>
+    <button class="btn prt" data-act="savePrint"><span class="lb-m">🖨 حفظ وطباعة</span><span class="lb-d">${ico('print')} ${isSaleNew ? 'إتمام وطباعة' : 'حفظ وطباعة'}</span></button>
+  </div>
+  </div></div>`;
 
   const val = n => $(`[name="${n}"]`, view).value;
   const rate = () => num(val('rate'));
@@ -211,6 +233,7 @@ V.invoice = (id, q, view) => {
     $('#cashWrap', view).style.visibility = val('pay') === 'cash' ? 'visible' : 'hidden';
     $('#payRow', view).style.display = $('#tRest', view).style.display = val('pay') === 'credit' ? '' : 'none';
     $('#rateWrap', view).style.visibility = inv.cur === 'fx' ? 'visible' : 'hidden';
+    $$('.pay-seg button', view).forEach(b => { const on = b.dataset.id === val('pay'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   };
   const totals = () => {
     const g = inv.lines.reduce((s, l) => s + num(l.qty) * num(l.price), 0), n = g - num(val('discount')) + num(val('addition')), sym = docSym(inv);
@@ -265,6 +288,10 @@ V.invoice = (id, q, view) => {
     $('#cntPcs', view).textContent = fmt(cnt);
     const tc = $('#topCnt'); if (tc) { tc.hidden = false; tc.textContent = fmt(cnt) + ' قطعة'; }
     $('#barNet', view).textContent = fmt(n) + ' ' + sym;
+    // السلة على الكمبيوتر: عدد المواد، اسم الزبون، والإجمالي والحسم فوق الصافي
+    $('#cartCnt', view).textContent = fmt(inv.lines.length);
+    { const pid = val('party'), cn = $('#custName', view); cn.textContent = pid ? accName(pid) : sideSale ? 'اختر الزبون' : 'اختر المورد'; cn.parentElement.classList.toggle('empty', !pid); }
+    { const dv = num(val('discount')), ad = num(val('addition')); $('#ptGross', view).textContent = fmt(g) + ' ' + sym; $('#ptDisc', view).textContent = dv ? '− ' + fmt(dv) : '0'; $('#ptDisc', view).classList.toggle('on', !!dv); $('#ptAddR', view).hidden = !ad; $('#ptAdd', view).textContent = '+ ' + fmt(ad); }
     $('#barInfo', view).textContent = `${fmt(cnt)} قطعة${val('pay') === 'credit' ? ' — آجل' : ' — نقدي'}`;
     { const ms = $('#moreSum', view), bs = $('#barMoreSum', view); if (ms || bs) { const t = [accName(val('party')) || 'دون زبون', val('pay') === 'credit' ? 'آجل' : 'نقدي', val('date'), num(val('discount')) ? 'حسم ' + fmt(num(val('discount'))) + (oldOn() ? ` (${oldAmt(toBase(num(val('discount'))))} قديم)` : '') : '', num(val('payment')) ? 'دفعة ' + fmt(num(val('payment'))) : ''].filter(Boolean).join(' · '); if (ms) ms.textContent = t; if (bs) bs.textContent = t; } }
   };
@@ -277,7 +304,7 @@ V.invoice = (id, q, view) => {
       <div class="ln-head">
         <button class="qb" data-act="inc" data-id="${i}" aria-label="زيادة">＋</button>
         <button class="qb minus" data-act="dec" data-id="${i}" aria-label="إنقاص">−</button>
-        <span class="ln-no">${i + 1}</span><b class="ln-name">${esc(it.name)}${l.vn ? ` <span class="ln-vn">(${esc(l.vn)})</span>` : ''}</b>
+        <span class="ln-no">${i + 1}</span>${it.id ? itAvHtml(it, 'ln-img') : ''}<b class="ln-name">${esc(it.name)}${l.vn ? ` <span class="ln-vn">(${esc(l.vn)})</span>` : ''}</b>
         ${it.id ? `<button class="qb edit" data-act="editItem" data-id="${i}" aria-label="تعديل المادة" title="تعديل المادة">✏️</button>` : ''}
         <button class="qb del" data-act="rmLine" data-id="${i}" aria-label="حذف">✕</button>
       </div>
@@ -615,6 +642,7 @@ V.invoice = (id, q, view) => {
   };
   // بعد إضافة مادة: الأحدث بتطلع أول القائمة — منطلع لعندها (تحت خانة البحث الثابتة) حتى لو كنا نازلين لآخر القائمة
   const toNew = () => {
+    if (mqPos.matches) { const sc = $('.pos-scroll', view); if (sc) sc.scrollTop = 0; return; }
     const ln = $('#ln', view), sw = $('.search-wrap', view); if (!ln || !sw) return;
     const tb = $('.top'), off = tb && getComputedStyle(tb).display !== 'none' ? tb.offsetHeight : 0;
     const y = ln.getBoundingClientRect().top + window.scrollY - off - sw.offsetHeight - 8;
@@ -706,6 +734,7 @@ V.invoice = (id, q, view) => {
       // زبون باسمه: آجل افتراضياً (وفيك ترجّعه نقدي من «طريقة الدفع»)
       else if (e.target.value) { $('[name=pay]', view).value = 'credit'; toggles(); totals(); }
       else toggles();
+      renderGrid();
       if (!inv.lines.length) return;
       let n = 0;
       inv.lines.forEach(l => { const it = db.items.find(x => x.id === l.item); if (!it) return; const np = toDoc(basePrice(it)); if (np && np !== num(l.price)) { l.price = np; n++; } });
@@ -725,7 +754,7 @@ V.invoice = (id, q, view) => {
         ['discount', 'addition', 'payment'].forEach(k => { const d = $(`[name=${k}]`, view); d.value = c(d.value) || ''; });
         payNow = num(val('payment'));
       }
-      inv.cur = to; toggles(); draw();
+      inv.cur = to; toggles(); draw(); renderGrid();
     }
   };
   // «✏️ تعديل»: كل خانات الفاتورة (الزبون، الدفع، التاريخ، الحسم، الدفعة، الملاحظات) مخبّاية تحت زر واحد
@@ -918,6 +947,28 @@ V.invoice = (id, q, view) => {
     discard: () => { dropDraft(); leaveGuard = null; route(); },
     more: () => openMore($('#invMore', view).hidden),
     moreDone: () => openMore(false),
+    // شاشة البيع على الكمبيوتر: نقدي/آجل بكبسة، الزبون من رأس السلة، وإضافة المادة بالضغط على صورتها
+    payset: p => {
+      const ps = $('[name=pay]', view); if (!ps || ps.value === p) return;
+      if (p === 'credit' && sideSale && (!val('party') || isWalkin(val('party')))) {
+        toast('البيع الآجل يحتاج اسم الزبون — اختره من القائمة', 1);
+        return pickParty(() => { if (val('party') && !isWalkin(val('party')) && val('pay') !== 'credit') { ps.value = 'credit'; ps.dispatchEvent(new Event('change', { bubbles: true })); } });
+      }
+      ps.value = p; ps.dispatchEvent(new Event('change', { bubbles: true }));
+    },
+    custPick: () => {
+      if (sideSale) return pickParty();
+      const si = $('.party-wrap .sx-in', view) || $('[name=party]', view); if (si) { si.scrollIntoView({ block: 'center' }); si.focus(); }
+    },
+    tile: id => {
+      const it = itemById(id); if (!it) return;
+      scanIn.value = ''; sugg.hidden = true; addItem(it, '');
+      // المؤشر بيرجع عالبحث: قارئ الباركود جاهز للمسحة الجاية
+      if (!needParty() && !$('#dlg').open) { lineActAt = Date.now(); scanIn.focus({ preventScroll: true }); }
+    },
+    posCat: k => { posCat = k; posLim = 120; renderGrid(); },
+    posMore: () => { posLim += 240; renderGrid(); },
+    discGo: () => { const d = $('[name=discount]', view); if (d) { d.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => d.focus({ preventScroll: true }), 300); } },
     clearAll: () => { if (inv.lines.length && !confirm('تفريغ الفاتورة وحذف كل المواد التي فيها؟')) return; dropDraft(); inv.lines = []; leaveGuard = null; route(); },
     save: () => doSave(false),
     saveNew: () => doSave(true),
@@ -952,6 +1003,69 @@ V.invoice = (id, q, view) => {
   if (draftPay) payNow = draftPay;
   $('[name=payment]', view).value = payNow || '';
   toggles(); draw();
+
+  /* ---- شاشة البيع على الكمبيوتر: شبكة المواد (صورة، اسم، سعر، كمية) + السلة على الجنب ---- */
+  let posCat = '', posLim = 120, topIds = null;
+  // الأكثر مبيعاً بآخر 60 يوم (بالكمية)
+  const topSold = () => {
+    if (topIds) return topIds;
+    const from = daysAgo(60), q = {}, byId = new Map(items.map(x => [x.id, x]));
+    for (const m of engine().moves) if (m.kind === 'sale' && m.date >= from) q[m.item] = (q[m.item] || 0) + num(m.out);
+    return (topIds = Object.keys(q).filter(id => q[id] > 0 && byId.has(id) && !byId.get(id).hidden).sort((a, b) => q[b] - q[a]).slice(0, 24));
+  };
+  const visItems = () => items.filter(it => !it.hidden);
+  const catList = () => {
+    const vis = visItems(), out = [];
+    if (topSold().length) out.push(['top', 'الأكثر مبيعاً', topSold().length]);
+    out.push(['all', 'كل المواد', vis.length]);
+    for (const g of grpKids(null)) { const ids = new Set(grpDesc(g.id)), n = vis.filter(it => ids.has(it.group)).length; if (n) out.push([g.id, g.name, n]); }
+    if (out.length > 2) { const n = vis.filter(it => !it.group || !grp(it.group)).length; if (n) out.push(['none', 'بدون مجموعة', n]); }
+    return out;
+  };
+  const tileList = () => {
+    if (posCat === 'top') { const byId = new Map(items.map(x => [x.id, x])); return topSold().map(id => byId.get(id)).filter(Boolean); }
+    const vis = visItems();
+    if (posCat === 'all') return vis;
+    if (posCat === 'none') return vis.filter(it => !it.group || !grp(it.group));
+    const ids = new Set(grpDesc(posCat)); return vis.filter(it => ids.has(it.group));
+  };
+  const tileHtml = it => {
+    const s = stockOf(it), low = s <= 0 || (num(it.minQty) > 0 && s <= num(it.minQty)), a = itAv(it), pr = toDoc(basePrice(it));
+    return `<button type="button" class="pt" data-act="tile" data-id="${it.id}" title="${esc(it.name)} — المتوفر: ${fmt(s)} ${esc(it.unit || '')}">
+      <span class="pt-img${a.img ? '' : ' ' + a.cls}"${a.img ? '' : ` data-l="${esc(a.l)}"`}>${a.img ? `<img src="${a.img}" alt="" loading="lazy">` : ''}<em class="${low ? 'low' : ''}">${ico('boxes')}<span dir="ltr">${fmt(s)}</span></em></span>
+      <span class="pt-b"><b>${esc(it.name)}</b><span>${pr ? `${fmt(pr)} <small>${esc(docSym(inv))}</small>` : '<small>بلا سعر</small>'}</span></span>
+    </button>`;
+  };
+  const renderGrid = () => {
+    const g = $('#posGrid', view), c = $('#posCats', view), h = $('#ptH', view); if (!g) return;
+    if (!mqPos.matches) { g.innerHTML = c.innerHTML = h.innerHTML = ''; return; }
+    const cs = catList(); if (!cs.some(x => x[0] === posCat)) posCat = cs[0][0];
+    c.innerHTML = cs.length > 1 ? cs.map(([k, l, n]) => `<button type="button" class="${k === posCat ? 'on' : ''}" data-act="posCat" data-id="${k}">${esc(l)} <small>${fmt(n)}</small></button>`).join('') : '';
+    const list = tileList(), shown = list.slice(0, posLim);
+    h.innerHTML = `<h3>${ico(posCat === 'top' ? 'trend' : 'boxes')} ${esc(cs.find(x => x[0] === posCat)[1])}</h3><small>اضغط على المادة لإضافتها إلى ${inv.type === 'sale' ? 'السلة' : 'الفاتورة'}، أو امسح الباركود</small>`;
+    g.innerHTML = shown.length ? shown.map(tileHtml).join('') + (list.length > shown.length ? `<button type="button" class="btn pt-more" data-act="posMore">عرض المزيد (${fmt(list.length - shown.length)})</button>` : '')
+      : `<div class="empty">${items.length ? 'لا توجد مواد في هذه المجموعة' : 'لا توجد مواد بعد — أضفها من «الأصناف والباركود»'}</div>`;
+  };
+  // تبديل الشاشة (كمبيوتر ↔ موبايل): «نقدي/آجل والدفعة» بتنتقل لرأس السلة، والشبكة بتنرسم بس على الكمبيوتر
+  const posMode = () => {
+    if (!view.contains(scanIn)) { if (mqPos.removeEventListener) mqPos.removeEventListener('change', posMode); else if (mqPos.removeListener) mqPos.removeListener(posMode); return; }
+    const pt = $('.pay-top', view);
+    if (pt && mqPos.matches) { const side = $('.pos-side', view); if (pt.parentElement !== side) side.insertBefore(pt, $('.pos-scroll', view)); }
+    else if (pt) { const sw = $('.search-wrap', view); if (pt.parentElement !== sw) sw.insertBefore(pt, $('.scan-row', sw)); }
+    renderGrid();
+  };
+  if (mqPos.addEventListener) mqPos.addEventListener('change', posMode); else if (mqPos.addListener) mqPos.addListener(posMode);
+  posMode();
+  if (!ItemImg.loaded()) ItemImg.load().then(() => { if (view.contains(scanIn)) renderGrid(); });
+  // على الكمبيوتر: أي كتابة (أو مسحة باركود) والمؤشر مش بخانة ← بتروح لخانة البحث
+  const typeAny = e => {
+    if (!view.contains(scanIn)) return document.removeEventListener('keydown', typeAny);
+    if (!mqPos.matches || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === ' ' || e.defaultPrevented) return;
+    const t = e.target;
+    if ((t && t.closest && t.closest('input, textarea, select, [contenteditable], dialog')) || document.querySelector('dialog[open]')) return;
+    lineActAt = Date.now(); scanIn.focus({ preventScroll: true });
+  };
+  document.addEventListener('keydown', typeAny);
   if (sideSale && !orig && needParty()) setTimeout(() => pickParty(), 60);
   scanIn.addEventListener('focus', () => { if (needParty()) { scanIn.blur(); pickParty(); } });
   // للأوامر الصوتية
