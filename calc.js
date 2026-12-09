@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================================
-   آلة حاسبة عائمة — زر 🧮 ظاهر دايماً بكل الصفحات (حتى نقطة البيع)
+   آلة حاسبة عائمة — زر صغير ظاهر دايماً بكل الصفحات (حتى نقطة البيع)
    - بتنسحب لأي مكان بالشاشة وبتتذكر مكانها
    - «⬇️ حط بالخانة»: بيحط النتيجة بآخر خانة كنت عم تكتب فيها
    ===================================================================== */
@@ -9,9 +9,9 @@
   const root = document.createElement('div');
   root.id = 'calc';
   root.innerHTML = `
-    <button type="button" id="calcFab" aria-label="آلة حاسبة">🧮</button>
+    <button type="button" id="calcFab" aria-label="آلة حاسبة"><svg class="ic" aria-hidden="true"><use href="#i-calc"/></svg></button>
     <div id="calcBox" hidden>
-      <div class="calc-head"><span>🧮 آلة حاسبة</span><button type="button" data-k="close" aria-label="إغلاق">✕</button></div>
+      <div class="calc-head"><span><svg class="ic" aria-hidden="true"><use href="#i-calc"/></svg> آلة حاسبة</span><button type="button" data-k="close" aria-label="إغلاق">✕</button></div>
       <div class="calc-exp" id="calcExp"></div>
       <div class="calc-out" id="calcOut">0</div>
       <div class="calc-keys">
@@ -99,7 +99,7 @@
   let pos = null; try { pos = JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch (e) { /* */ }
   const fab = $c('#calcFab');
   function place() {
-    const w = innerWidth, h = innerHeight, fw = 54;
+    const w = innerWidth, h = innerHeight, fw = fab.offsetWidth || 28;
     let p = pos || { x: 14, y: h - fw - 90 };
     p.x = Math.min(Math.max(6, p.x), w - fw - 6); p.y = Math.min(Math.max(60, p.y), h - fw - 6);
     // ما منغطّي شريط المجموع والحفظ تحت الفاتورة: منطلع فوقه
@@ -148,6 +148,6 @@
   new MutationObserver(home).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
 
   document.body.appendChild(root); place();
-  // لأزرار 🧮 جوّا الصفحات
+  // لأزرار الآلة الحاسبة جوّا الصفحات
   window.Calc = { toggle: () => open($c('#calcBox').hidden) };
 })();

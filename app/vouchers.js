@@ -64,7 +64,7 @@ V.voucher = (id, q, view) => {
       <div class="vp-amt">
         <input name="amount" type="number" step="any" inputmode="decimal" placeholder="0" value="${esc(v.amount)}">
         <select name="cur" aria-label="العملة">${[['base', cur()], ['fx', FX().sym]].map(([k, l]) => `<option value="${k}"${v.cur === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-        <button type="button" class="vp-ic calc" data-act="calc" aria-label="آلة حاسبة">🧮</button>
+        <button type="button" class="vp-ic calc" data-act="calc" aria-label="آلة حاسبة">${ico('calc')}</button>
       </div>
       <input name="rate" class="vp-in" type="number" step="any" inputmode="decimal" placeholder="سعر الصرف (${esc(cur())} لكل 1 ${esc(FX().sym)})" value="${esc(v.rate)}" ${v.cur === 'fx' ? '' : 'hidden'}>
       <small class="vp-old" id="vpOld"></small>
@@ -99,7 +99,7 @@ V.voucher = (id, q, view) => {
     modal('👤 اختر الحساب', `<input class="search" id="ppQ" placeholder="🔎 ابحث بالاسم أو الهاتف" autocomplete="off" style="margin-bottom:8px">
       <div id="ppList" class="pp-list">${others.map(a => `<button type="button" class="pp-item" data-id="${a.id}" data-name="${esc(normAr((a.name || '') + ' ' + (a.phone || '')))}"><b>${esc(a.name)}</b>${a.phone ? `<small>${esc(a.phone)}</small>` : ''}</button>`).join('')}</div>`);
     const d = $('#dlg'), qq = $('#ppQ', d);
-    qq.oninput = () => { const t = normAr(qq.value.trim()); $$('.pp-item', d).forEach(b => (b.style.display = !t || b.dataset.name.includes(t) ? '' : 'none')); };
+    qq.oninput = () => { const t = normAr(qq.value.trim()); $$('.pp-item', d).forEach(b => (b.style.display = !t || b.dataset.name.includes(t) ? '' : 'none')); $('#ppList', d).scrollTop = 0; };
     $('#ppList', d).onclick = e => { const b = e.target.closest('.pp-item'); if (!b) return; accId = b.dataset.id; d.close(); draw(); };
     setTimeout(() => qq.focus(), 100);
   };

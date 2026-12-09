@@ -97,6 +97,8 @@ async function page(base, state = {}) {
     if (c) localStorage.setItem('daftar-cloud-v1', JSON.stringify(c));
     for (const k in ls) localStorage.setItem(k, ls[k]);
   }, [state.cloud === undefined ? OWNER : state.cloud, state.ls || {}]);
+  // state.init: سكربت بينشغّل قبل سكربتات البرنامج (مثلاً كيبورد وهمي بيصغّر visualViewport)
+  if (state.init) await ctx.addInitScript(state.init);
   const p = await ctx.newPage();
   // CPU_SLOW=4 ← محاكاة جهاز أبطأ (متل موبايل ضعيف أو سيرفر GitHub)
   if (process.env.CPU_SLOW) { const c = await ctx.newCDPSession(p); await c.send('Emulation.setCPUThrottlingRate', { rate: +process.env.CPU_SLOW }); }
