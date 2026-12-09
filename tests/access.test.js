@@ -142,6 +142,23 @@ module.exports = [
     },
   },
   {
+    name: '«تسجيل الخروج» والاشتراك منتهٍ وفي تعديلات معلّقة: ما بيطلع، وبيشرح شو يعمل (تجديد ← مزامنة ← خروج)',
+    fn: async base => {
+      const past = '2020-01-01T00:00:00Z';
+      const p = await page(base, { cloud: { ...OWNER, paidUntil: past, dirty: { 'items/pend1': Date.now() } }, hash: '#/settings',
+        cloudOpts: { companies: [{ id: 'c1', name: 'شركة الاختبار', owner: 'u-owner', paid_until: past }] } });
+      const msgs = []; p.on('dialog', d => msgs.push(d.message()));
+      await p.waitForTimeout(500);
+      await p.click('#cOut'); await p.waitForTimeout(1200);
+      const s = await p.evaluate(() => ({ signedIn: Cloud.info().signedIn, expired: Cloud.info().expired, dirty: Object.keys(JSON.parse(localStorage.getItem('daftar-cloud-v1')).dirty || {}) }));
+      assert.ok(s.expired, 'الاشتراك لازم يكون منتهي بالفحص');
+      assert.ok(s.signedIn && s.dirty.includes('items/pend1'), 'ما بيطلع وما بيمسح المعلّق');
+      assert.strictEqual(p.cloud.pushed.length, 0);
+      const m = msgs.join('\n');
+      assert.match(m, /انتهى الاشتراك/); assert.match(m, /تجديد الاشتراك/); assert.match(m, /مزامنة الآن/); assert.match(m, /لا تحذف/);
+    },
+  },
+  {
     name: 'باركود نقطة البيع فيه رابط ينبعت بالواتساب (إذا الكاميرا ما بتقرا)',
     fn: async base => {
       const p = await page(base, { cloud: OWNER, hash: '#/settings' });
