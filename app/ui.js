@@ -16,6 +16,8 @@ const fields = (arr, vals = {}) => `<div class="grid2">${arr.map(f => field(f, v
 const optsHtml = (opts, v) => opts.map(([a, b]) => `<option value="${esc(a)}" ${String(a) === String(v) ? 'selected' : ''}>${esc(b)}</option>`).join('');
 const head = (title, actions = '') => `<div class="ph"><h1>${title}</h1><div class="acts">${actions}</div></div>`;
 const kpi = (l, v, c = '') => `<div class="kpi ${c}"><span>${l}</span><b>${v}</b></div>`;
+// أيقونة من مجموعة أيقونات البرنامج (index.html) — ico('cart')
+const ico = (n, c = '') => `<svg class="ic${c ? ' ' + c : ''}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const table = (heads, rows, foot = '', cls = '') => `<div class="tbl"><table class="${cls}"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${heads.length}" class="empty">لا توجد بيانات</td></tr>`}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ''}</table></div>`;
 
 function modal(title, body, { onSave, saveText = 'حفظ', closeText = 'إغلاق', extra = '' } = {}) {
@@ -294,6 +296,53 @@ function fixOrphans() {
   save();
   return inv.length + vs.length;
 }
+/* ---- هيكل الواجهة: قسم القائمة الحالي، عنوان الشريط العلوي، والشريط السفلي بالموبايل ---- */
+const SEC_OF = { home: 'home', sales: 'sales', purchases: 'purchases', invoices: 'invoices', stock: 'stock', car: 'stock', carcount: 'stock', transfer: 'stock', items: 'items', groups: 'items',
+  parties: 'parties', debts: 'parties', cash: 'cash', vouchers: 'cash', voucher: 'cash', accounts: 'cash', journal: 'cash', entry: 'cash',
+  reports: 'reports', report: 'reports', returns: 'returns', settings: 'settings', admin: 'settings', outbox: 'sales', rejects: 'sales' };
+const REP_SEC = { stock: 'stock', itemcard: 'stock', soldby: 'sales', autobuy: 'purchases', parties: 'parties' };
+function navSection(key, id, q) {
+  const tSec = t => (t === 'purchase' ? 'purchases' : t === 'saleReturn' || t === 'purchaseReturn' ? 'returns' : 'sales');
+  if (key === 'invoice') return tSec(id === 'new' ? (q.type || 'sale') : (db.invoices.find(x => x.id === id) || {}).type);
+  if (key === 'invoices') return q.t === 'purchase' ? 'purchases' : q.t === 'saleReturn' || q.t === 'purchaseReturn' ? 'returns' : 'invoices';
+  if (key === 'voucher' && q.mode === 'cust') return 'sales';
+  if (key === 'report') return REP_SEC[id] || 'reports';
+  return SEC_OF[key] || '';
+}
+const BN_OFF = ['invoice', 'voucher', 'pos', 'lock', 'sellersetup'];
+let topDate = '';
+function shellState(key, sec, nav) {
+  const b = document.body; b.dataset.route = key;
+  b.classList.toggle('bn', !BN_OFF.includes(key));
+  const hh = location.hash || '#/';
+  $$('#nav .nav-sec').forEach(s => { const on = s.dataset.sec === sec; s.classList.toggle('cur', on); if (on) s.classList.add('open'); else if (s.dataset.auto !== '0') s.classList.remove('open'); });
+  $$('#nav .nav-sub a').forEach(a => a.classList.toggle('cur', a.getAttribute('href') === hh));
+  const bk = key === 'home' ? 'home' : (key === 'invoices' || (key === 'invoice' && sec !== 'sales')) ? 'invoices' : (key === 'items' || key === 'groups') ? 'items' : '';
+  $$('#bnav [data-b]').forEach(a => a.classList.toggle('on', a.dataset.b === bk));
+  // عنوان القسم بالشريط العلوي (الكمبيوتر) مع تاريخ اليوم
+  const ts = document.getElementById('topSec'); if (!ts) return;
+  const main = sec && $(`#nav .nav-sec[data-sec="${sec}"] > a span`), home = $('#nav a[data-r=home] span');
+  const label = (key === 'home' ? home && home.textContent : main ? main.textContent : '') || APP_NAME;
+  if (!topDate) { try { topDate = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()); } catch (e) { topDate = today(); } }
+  ts.innerHTML = `${esc(label)}<small>${esc(topDate)}</small>`;
+}
+// فتح/سكّر أقسام القائمة، «القائمة» من الشريط السفلي، واختصار F2 (فاتورة مبيع جديدة)
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('.nav-tog');
+  if (t) { e.preventDefault(); const s = t.closest('.nav-sec'); s.classList.toggle('open'); s.dataset.auto = s.classList.contains('open') ? '0' : ''; return; }
+  if (e.target.closest && e.target.closest('#bnavMore')) document.body.classList.add('menu-open');
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'F2' || e.ctrlKey || e.altKey || e.metaKey) return;
+  const b = document.body; if (b.classList.contains('locked') || isCollector() || (posDevice() && !isSeller())) return;
+  if ($('#dlg') && $('#dlg').open) return;
+  e.preventDefault(); go('#/invoice/new?type=sale');
+});
+// الكيبورد مفتوح (خانة كتابة): منخبّي الشريط السفلي حتى ما يغطّي الخانات
+const KB_IN = 'input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),textarea';
+document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches(KB_IN)) document.body.classList.add('kb'); });
+document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!(a && a.matches && a.matches(KB_IN))) document.body.classList.remove('kb'); }, 60));
+
 function route() {
   { const n = fixOrphans(); if (n) setTimeout(() => toast(`👤 ${n} فاتورة/سند من المندوب كانت على زبون جديد لم يصلك — نُقلت إلى «${WALKIN_NAME}»`), 600); }
   if (leaveGuard && location.hash !== curHash && leaveGuard.dirty()) {
@@ -322,7 +371,9 @@ function route() {
     history.replaceState(null, '', '#/pos'); key = 'pos';
   }
   const nav = NAV_MAP[key] || key;
-  $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === nav));
+  const sec = navSection(key, id, q);
+  $$('#nav a').forEach(a => { const s = a.closest('.nav-sec'); a.classList.toggle('on', a.dataset.r === nav && (!s || !sec || s.dataset.sec === sec)); });
+  shellState(key, sec, nav);
   document.body.classList.remove('menu-open');
   V[key](id, q, view); booted = true; subBar();
   // بعد «حفظ» منضل بنفس المكان بالصفحة؛ غير هيك منطلع لفوق

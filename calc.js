@@ -104,8 +104,13 @@
     p.x = Math.min(Math.max(6, p.x), w - fw - 6); p.y = Math.min(Math.max(60, p.y), h - fw - 6);
     // ما منغطّي شريط المجموع والحفظ تحت الفاتورة: منطلع فوقه
     let y = p.y;
-    const bar = document.querySelector('.inv-bar');
-    if (bar && !root.closest('dialog')) { const r = bar.getBoundingClientRect(); if (r.height && y + fw > r.top - 6 && y < r.bottom) y = Math.max(60, r.top - fw - 10); }
+    // نقطة البيع على الشاشة الكبيرة: السلة على اليسار — الزر بيوقف جنبها (إلا إذا حرّكته بإيدك)
+    const side = !pos && document.querySelector('.pos-side');
+    if (side && getComputedStyle(side).display === 'flex') { const r = side.getBoundingClientRect(); if (p.x < r.right && p.x + fw > r.left) p = { x: Math.min(r.right + 12, w - fw - 6), y: p.y }; }
+    // ما منغطّي شريط المجموع والحفظ تحت الفاتورة ولا الشريط السفلي بالموبايل: منطلع فوقهن
+    for (const bar of [document.querySelector('.inv-bar'), document.querySelector('.bnav')]) {
+      if (bar && !root.closest('dialog')) { const r = bar.getBoundingClientRect(); if (r.height && y + fw > r.top - 6 && y < r.bottom) y = Math.max(60, r.top - fw - 10); }
+    }
     fab.style.left = p.x + 'px'; fab.style.top = y + 'px'; p = { x: p.x, y };
     const box = $c('#calcBox'); if (box.hidden) return;
     const bw = Math.min(300, w - 12), bh = box.offsetHeight || 420;
