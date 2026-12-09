@@ -101,6 +101,64 @@ module.exports = [
     },
   },
   {
+    name: '«تسجيل الخروج»: ما بيطلع ولا بيمسح التعديلات المعلّقة إذا فشلت المزامنة (خطأ سيرفر أو بلا نت)، وبيطلع بعد ما ترتفع',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER, hash: '#/settings' });
+      await p.evaluate(async () => { db.items.push({ id: 'pend1', name: 'مادة معلّقة' }); save(); await Store.flush(); });
+      const state = () => p.evaluate(() => ({ signedIn: Cloud.info().signedIn, linked: Cloud.info().linked, pending: Cloud.info().pending,
+        dirty: Object.keys(JSON.parse(localStorage.getItem('daftar-cloud-v1')).dirty || {}), item: db.items.some(x => x.id === 'pend1') }));
+      const isRecPost = r => r.request().method() === 'POST' && r.request().url().includes('/rest/v1/records');
+      // 1) السيرفر بيرجّع خطأ
+      await p.unroute(/supabase\.co/);
+      await p.route(/supabase\.co/, r => (isRecPost(r) ? r.fulfill({ status: 500, body: '{}' }) : p.cloud.handler(r)));
+      await p.click('#cOut'); await p.waitForTimeout(1200);
+      let s = await state();
+      assert.strictEqual(s.signedIn, true, 'ما لازم يطلع من الحساب'); assert.strictEqual(s.linked, true, 'الشركة لازم تضل مربوطة');
+      assert.ok(s.pending > 0 && s.dirty.includes('items/pend1'), 'التعديل المعلّق لازم يضل بقائمة الرفع (ومحفوظ)');
+      assert.ok(s.item);
+      assert.match(await p.locator('#toast').innerText(), /لم يتم تسجيل الخروج/);
+      // 2) انقطاع الشبكة (الطلب ما بيوصل أبداً)
+      await p.unroute(/supabase\.co/);
+      await p.route(/supabase\.co/, r => (isRecPost(r) ? r.abort('internetdisconnected') : p.cloud.handler(r)));
+      await p.click('#cOut'); await p.waitForTimeout(1200);
+      s = await state();
+      assert.ok(s.signedIn && s.linked && s.dirty.includes('items/pend1'), 'بلا نت كمان: ما بيطلع وما بيمسح شي');
+      await p.click('#cWipe'); await p.waitForTimeout(1200);
+      s = await state();
+      assert.ok(s.signedIn && s.item && s.dirty.includes('items/pend1'), '«خروج وحذف» كمان ما بيحذف شي إذا الرفع فشل');
+      // بعد إعادة التحميل التعديل لسا معلّق
+      await p.reload(); await p.waitForFunction(() => typeof db !== 'undefined' && window.Cloud, null, { timeout: 15000 });
+      s = await state();
+      assert.ok(s.item && s.dirty.includes('items/pend1'), 'التعديل المعلّق بيضل بعد إعادة فتح البرنامج');
+      assert.strictEqual(p.cloud.pushed.some(x => x.id === 'pend1'), false);
+      // 3) رجعت الشبكة: الخروج بيرفع أول، وبعدين بيطلع
+      await p.unroute(/supabase\.co/); await p.route(/supabase\.co/, p.cloud.handler);
+      await p.go('#/settings');
+      await p.click('#cOut'); await p.waitForTimeout(1500);
+      assert.ok(p.cloud.pushed.some(x => x.kind === 'items' && x.id === 'pend1'), 'التعديل لازم يرتفع قبل الخروج');
+      s = await state();
+      assert.strictEqual(s.signedIn, false, 'بعد نجاح الرفع بيطلع'); assert.deepStrictEqual(s.dirty, []);
+      assert.ok(s.item, 'الخروج العادي ما بيمسح بيانات الجهاز');
+    },
+  },
+  {
+    name: '«تسجيل الخروج» والاشتراك منتهٍ وفي تعديلات معلّقة: ما بيطلع، وبيشرح شو يعمل (تجديد ← مزامنة ← خروج)',
+    fn: async base => {
+      const past = '2020-01-01T00:00:00Z';
+      const p = await page(base, { cloud: { ...OWNER, paidUntil: past, dirty: { 'items/pend1': Date.now() } }, hash: '#/settings',
+        cloudOpts: { companies: [{ id: 'c1', name: 'شركة الاختبار', owner: 'u-owner', paid_until: past }] } });
+      const msgs = []; p.on('dialog', d => msgs.push(d.message()));
+      await p.waitForTimeout(500);
+      await p.click('#cOut'); await p.waitForTimeout(1200);
+      const s = await p.evaluate(() => ({ signedIn: Cloud.info().signedIn, expired: Cloud.info().expired, dirty: Object.keys(JSON.parse(localStorage.getItem('daftar-cloud-v1')).dirty || {}) }));
+      assert.ok(s.expired, 'الاشتراك لازم يكون منتهي بالفحص');
+      assert.ok(s.signedIn && s.dirty.includes('items/pend1'), 'ما بيطلع وما بيمسح المعلّق');
+      assert.strictEqual(p.cloud.pushed.length, 0);
+      const m = msgs.join('\n');
+      assert.match(m, /انتهى الاشتراك/); assert.match(m, /تجديد الاشتراك/); assert.match(m, /مزامنة الآن/); assert.match(m, /لا تحذف/);
+    },
+  },
+  {
     name: 'باركود نقطة البيع فيه رابط ينبعت بالواتساب (إذا الكاميرا ما بتقرا)',
     fn: async base => {
       const p = await page(base, { cloud: OWNER, hash: '#/settings' });

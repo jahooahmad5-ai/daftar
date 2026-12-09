@@ -565,7 +565,7 @@ const Cloud = (() => {
         ${fields([{ k: 'cname', l: gate ? 'اسم محلك' : 'اسم الشركة', full: 1 }], { cname: gate ? '' : db.settings.company })}
         <div class="form-actions"><button class="btn pri" id="cNew">${gate ? 'ابدأ التجربة' : 'إنشاء ورفع بياناتي'}</button></div></div>
         <div class="form-actions"><button class="btn" id="cOut">تسجيل الخروج</button></div>`);
-      $('#cOut', el).onclick = () => { logout(); if (/^#\/(pos|sellersetup)/.test(location.hash)) route(); else rerender(); };
+      $('#cOut', el).onclick = async () => { if (await safeLogout()) { if (/^#\/(pos|sellersetup)/.test(location.hash)) route(); else rerender(); } };
       $('#cNew', el).onclick = async e => {
         const name = $('[name=cname]', el).value.trim() || (gate ? '' : 'شركتي');
         if (!name) return toast('اكتب اسم محلك', 1);
@@ -603,9 +603,12 @@ const Cloud = (() => {
       <div class="acts"><button class="btn pri" id="cSync">🔄 مزامنة الآن</button>${st.owner ? '<button class="btn" id="cAdd">👤 إضافة مستخدم</button>' : ''}<button class="btn red" id="cOut">تسجيل الخروج</button><button class="btn red" id="cWipe">🚪 خروج وحذف البيانات من هذا الجهاز</button></div>
       <p class="muted" style="margin-top:10px">التطبيق يعمل بدون إنترنت، وتُرفع التغييرات تلقائياً عند عودة الاتصال.</p>`);
     $('#cSync', el).onclick = async () => { await sync(true); rerender(); };
-    $('#cOut', el).onclick = () => {
-      if (pending() && !confirm(`يوجد ${pending()} تغيير لم يُرفع بعد. تسجيل الخروج الآن قد يفقدها من السحابة. متابعة؟`)) return;
-      logout(); if (/^#\/(pos|sellersetup)/.test(location.hash)) route(); else rerender();
+    // خروج عادي: ما بيصير إلا بعد ما يرتفع كل شي (وإلا بتضيع التعديلات يلي ما ارتفعت)
+    $('#cOut', el).onclick = async e => {
+      const b = e.target; b.disabled = true;
+      const ok = await safeLogout();
+      if (ok) { if (/^#\/(pos|sellersetup)/.test(location.hash)) route(); else rerender(); }
+      else { b.disabled = false; rerender(); }
     };
     // خروج ومسح: بس بعد ما يتأكد إنه كل شي ارتفع عالسحابة (ما بيضيع شي)
     $('#cWipe', el).onclick = async e => {
@@ -615,7 +618,7 @@ const Cloud = (() => {
         await sync(true);
         if (pending()) throw new Error(`يوجد ${pending()} تغيير لم يُرفع بعد — اضغط «🔄 مزامنة الآن» ثم أعد المحاولة`);
         if (!confirm('سيُغلق البرنامج على هذا الجهاز وتُحذف منه كل البيانات (الفواتير والزبائن والمواد والنسخ التلقائية).\n\nتبقى بياناتك محفوظة في السحابة، وتعود عند تسجيل الدخول من جديد.\n\nمتابعة؟')) { b.disabled = false; return; }
-        logout();
+        if (!logout()) throw new Error(`يوجد ${pending()} تغيير لم يُرفع بعد — اضغط «🔄 مزامنة الآن» ثم أعد المحاولة`);
         if (typeof wipeLocalData === 'function') await wipeLocalData(false);
         try { localStorage.removeItem(SKEY); } catch (er) { /* */ }
         toast('✓ حُذفت البيانات من هذا الجهاز');
@@ -846,11 +849,32 @@ const Cloud = (() => {
     return JSON.parse(await unpack(l[0].data));
   }
 
+  // تسجيل الخروج بيمسح قائمة التعديلات يلي لسا ما ارتفعت: فما منسمح فيه إلا وهي فاضية
   function logout() {
+    if (pending()) return false;
     const { url, key } = cfg();
     if (st.session) fetch(url + '/auth/v1/logout', { method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + st.session.access_token } }).catch(() => {});
     Object.assign(st, { session: null, company: null, companyName: null, paidUntil: null, admin: false, owner: false, lastPull: null, lastSync: null, dirty: {}, posReq: null, coll: null, collSig: '' });
     saveSt(); pill();
+    return true;
+  }
+  // خروج آمن: إذا في تعديلات ما ارتفعت منجرّب نرفعها؛ إذا ما ارتفعت ما منطلع (وما منمسح شي)
+  async function safeLogout() {
+    if (pending()) {
+      if (navigator.onLine) await sync(true);
+      if (pending()) {
+        const head = `⚠️ لم يتم تسجيل الخروج: يوجد ${pending()} تغيير لم يُرفع إلى السحابة بعد، وهو محفوظ على هذا الجهاز.\n`;
+        const what = expired()
+          ? `السبب: انتهى الاشتراك، والسحابة لا تقبل الرفع. ${SUB_CONTACT}؛ بعد التجديد اضغط «🔄 مزامنة الآن» ثم سجّل الخروج. لا تحذف البرنامج أو بيانات المتصفح قبل ذلك.`
+          : !navigator.onLine || lastErr === 'offline'
+            ? 'السبب: لا يوجد اتصال بالإنترنت. شغّل الإنترنت، اضغط «🔄 مزامنة الآن»، وبعد نجاحها أعد تسجيل الخروج.'
+            : 'اضغط «🔄 مزامنة الآن»، وبعد نجاحها أعد تسجيل الخروج.';
+        toast(head + what, 1);
+        if (expired()) alert(head + what); // رسالة طويلة ومهمة: ما منخليها تختفي بعد ثواني
+        return false;
+      }
+    }
+    return logout();
   }
 
   /* ---------- الإقلاع ---------- */
