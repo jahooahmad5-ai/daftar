@@ -351,24 +351,41 @@ V.invoice = (id, q, view) => {
   // سعر المبيع: آخر سعر بعناه لهالزبون بنفس المادة، وإذا ما في منرجع لسعر بطاقة المادة
   // سياسة التسعير: آخر سعر مبيع لهالزبون بهالمادة — وإذا ما في (أو «زبون عام») سعر بطاقة المادة
   // (مرتجع المبيع بياخد آخر سعر مبيع للزبون)
-  let lfKey = '', lfMap = null;
-  const lastFor = (party, itemId) => {
-    if (!sideSale || !party || isWalkin(party)) return 0;
+  let lfKey = '', lfMap = null, hMap = null;
+  // سجل مبيعات الزبون بيتبني مرة وحدة (لكل زبون/عدد فواتير): آخر سعر لكل مادة (lfMap)
+  // + كم مرة اشتراها وآخر مرة (hMap) ← لترتيب البحث: مواد الزبون بتطلع أول
+  const loadLf = party => {
     const key = party + '|' + db.invoices.length;
-    if (lfKey !== key) {
-      lfKey = key; lfMap = new Map();
-      for (const d of db.invoices) {
-        if (d.type !== 'sale' || d.party !== party || (orig && d.id === orig.id)) continue;
-        const k = (d.date || '') + String(d.created || 0).padStart(15, '0');
-        for (const l of d.lines) {
-          if (!num(l.price)) continue;
-          const b = lfMap.get(l.item);
-          if (!b || k > b.k) lfMap.set(l.item, { k, p: num(l.price) * docRate(d), c: num(d.created) });
+    if (lfKey === key) return;
+    lfKey = key; lfMap = new Map(); hMap = new Map();
+    for (const d of db.invoices) {
+      if (d.type !== 'sale' || d.party !== party || (orig && d.id === orig.id)) continue;
+      const k = (d.date || '') + String(d.created || 0).padStart(15, '0'), seen = new Set();
+      for (const l of d.lines) {
+        if (!seen.has(l.item)) { // المادة بتنحسب مرة وحدة بالفاتورة (حتى لو انكررت بسطرين)
+          seen.add(l.item);
+          const h = hMap.get(l.item);
+          if (!h) hMap.set(l.item, { n: 1, k, d: d.date || '' });
+          else { h.n++; if (k > h.k) { h.k = k; h.d = d.date || ''; } }
         }
+        if (!num(l.price)) continue;
+        const b = lfMap.get(l.item);
+        if (!b || k > b.k) lfMap.set(l.item, { k, p: num(l.price) * docRate(d), c: num(d.created) });
       }
     }
+  };
+  const lastFor = (party, itemId) => {
+    if (!sideSale || !party || isWalkin(party)) return 0;
+    loadLf(party);
     const b = lfMap.get(itemId);
     return b ? r2(b.p) : 0;
+  };
+  // مشتريات الزبون الحالي: المادة ← { n: بكم فاتورة اشتراها، d: تاريخ آخر مرة } — بس بفاتورة بيع/مرتجع لزبون مو «عام»، غير هيك null
+  const custHist = () => { const p = val('party'); if (!sideSale || !p || isWalkin(p)) return null; loadLf(p); return hMap; };
+  const times = n => (n === 1 ? 'مرة وحدة' : n === 2 ? 'مرتين' : n <= 10 ? `${n} مرات` : `${n} مرة`);
+  const agoTxt = d => {
+    const n = d ? Math.round((Date.parse(today()) - Date.parse(d)) / 864e5) : NaN;
+    return !(n >= 0) ? '' : n === 0 ? 'اليوم' : n === 1 ? 'أمس' : n === 2 ? 'قبل يومين' : n <= 10 ? `قبل ${n} أيام` : n < 60 ? `قبل ${n} يوم` : d;
   };
   // آخر سعر للزبون بينفع بس إذا ضمن المسموح (±15٪ عن سعر البطاقة) — غير هيك (السعر غلي أو غلطة) منرجع لسعر البطاقة
   // تعديل سعر المبيع بالبطاقة = سعر جديد لكل الزباين: آخر سعر للزبون بينحسب بس إذا كان بعد التعديل
@@ -423,6 +440,7 @@ V.invoice = (id, q, view) => {
       $$('.pp-item', d).forEach(b => { const on = !t || b.dataset.name.includes(t); b.style.display = on ? '' : 'none'; if (on) n++; });
       if ($('#ppNew', d)) $('#ppNew', d).textContent = q.value.trim() ? `➕ إضافة «${q.value.trim()}» كزبون جديد` : '➕ زبون جديد';
       if ($('#ppNew', d)) $('#ppNew', d).classList.toggle('hot', !!t && !n);
+      $('#ppList', d).scrollTop = 0; // كل بحث جديد بيبلّش من أول القائمة
     };
     q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const f = $$('.pp-item', d).find(b => b.style.display !== 'none'); if (f) f.click(); else if (q.value.trim()) newParty(q.value, then); } };
     if ($('#ppNew', d)) $('#ppNew', d).onclick = () => newParty(q.value, then);
@@ -482,6 +500,13 @@ V.invoice = (id, q, view) => {
     // كل كلمة لازم تكون بالاسم (حتى لو بلا فراغات: «12ق» = «12 ق»)، والأقرب بيطلع أول — ومنعرض لحد 40 نتيجة مش 8
     const words = qn.split(/\s+/), qc = qn.replace(/\s+/g, ''), code = txt.trim();
     const out = [];
+    // مواد الزبون أول: اشتراها قبل (+30)، وكل مرة زيادة (+5 لحد +20)، وإذا آخر شراء من شهرين (+10)
+    // — بتفرّق ضمن نفس نوع المطابقة بس (فرق الأنواع 100)، فالمطابقة التامة بتضل أول
+    const hist = custHist(), t0 = Date.parse(today());
+    const hb = it => {
+      const h = hist && hist.get(it.id); if (!h) return 0;
+      return 30 + Math.min(20, h.n * 5) + ((t0 - Date.parse(h.d)) / 864e5 <= 60 ? 10 : 0);
+    };
     const rate = nm => {
       const nc = nm.replace(/\s+/g, '');
       if (!words.every(w => nm.includes(w) || nc.includes(w))) return -1;
@@ -500,9 +525,9 @@ V.invoice = (id, q, view) => {
       else sc = rate(nm);
       if (it.hidden && sc < 1000) continue; // المادة المهملة: بس بالباركود الكامل
       if (sc >= 1000 && codeVariant(it, code)) { out.push([sc, nm.length, it, codeVariant(it, code)]); continue; }
-      if (sc >= 0) out.push([sc, nm.length, it, '']);
+      if (sc >= 0) out.push([sc + (sc < 500 ? hb(it) : 0), nm.length, it, '']);
       // الأنواع تحت البند (الاسم الحقيقي): بتنلقى باسمها أو باسم البند، وبتنضاف عالبند نفسه مع اسمها
-      if (sc < 500) (it.variants || []).forEach(v => { const vs = rate(normAr(v + ' ' + it.name)); if (vs >= 0) out.push([vs - 1, normAr(v).length, it, v]); });
+      if (sc < 500) (it.variants || []).forEach(v => { const vs = rate(normAr(v + ' ' + it.name)); if (vs >= 0) out.push([vs - 1 + hb(it), normAr(v).length, it, v]); });
     }
     return out.sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 40).map(x => ({ it: x[2], vn: x[3] }));
   };
@@ -510,14 +535,17 @@ V.invoice = (id, q, view) => {
     const found = search(scanIn.value); matches = found.map(x => x.it); matchVn = found.map(x => x.vn);
     if (!scanIn.value.trim()) { sugg.hidden = true; return; }
     sugg.hidden = false; requestAnimationFrame(fitSugg);
+    const hist = custHist();
     sugg.innerHTML = matches.length ? matches.map((it, i) => {
-      const s = stockOf(it), low = s <= 0 || (num(it.minQty) > 0 && s <= num(it.minQty));
-      return `<button type="button" class="sg" data-i="${i}">
+      const s = stockOf(it), low = s <= 0 || (num(it.minQty) > 0 && s <= num(it.minQty)), h = hist && hist.get(it.id);
+      return `<button type="button" class="sg${h ? ' hist' : ''}" data-i="${i}">
         <b>${matchVn[i] ? `${esc(matchVn[i])} <small class="muted">← ${esc(it.name)}</small>` : esc(it.name)}</b>
+        ${h ? `<small class="sg-hist">⭐ اشتراها ${times(h.n)}${agoTxt(h.d) ? ' · آخر مرة ' + agoTxt(h.d) : ''}</small>` : ''}
         <span class="sg-meta"><span>💰 ${fmt(toDoc(basePrice(it)))}${oldOn() ? ` <small class="muted">(${oldAmt(basePrice(it))} قديم)</small>` : ''}${sideSale && custPrice(it) ? ' <small class="muted">· آخر سعر له</small>' : ''}</span><span class="${s <= 0 ? 'bad' : ''}">📦 ${fmt(s)} ${esc(it.unit || '')}</span></span>
         ${low ? `<small class="bad">${s <= 0 ? 'نفدت المادة' : 'قاربت المادة على النفاد'}</small>` : ''}
       </button>`;
     }).join('') + newBtn() : smartHtml() + newBtn();
+    sugg.scrollTop = 0; // كل بحث جديد بيبلّش من أول القائمة (مش من مكان ما كنت نازل فيها)
   };
   // ➕ مادة جديدة من نفس البحث: «اسم المادة» أو «اسم المادة عدد 3»
   const newSplit = t => { const m = String(t).trim().match(/^(.*?)\s*عدد\s*(\d+(?:\.\d+)?)\s*$/); return m ? { name: m[1].trim(), qty: +m[2] } : { name: String(t).trim(), qty: 1 }; };
@@ -592,9 +620,19 @@ V.invoice = (id, q, view) => {
     return `${it ? `<button type="button" class="sg" data-smart="1"><b>🤖 هل تقصد: ${esc(it.name)} × ${fmt(smartRes.qty)}</b><span class="sg-meta"><span>💰 ${fmt(toDoc(basePrice(it)))}</span><span>📦 ${fmt(stockOf(it))}</span></span></button>` : '<div class="muted" style="padding:10px 12px">لم يُعثر على مادة بهذا الاسم</div>'}
       <button type="button" class="sg" data-teach="1"><b>❓ ${it ? 'لا، ليست هي، ' : ''}عرّفني عليها</b><small class="muted">اخترها مرة واحدة ليُحفظ هذا الاسم</small></button>`;
   };
-  const addSmart = it => { const q = smartRes ? smartRes.qty : 1; const txt = scanIn.value; scanIn.value = ''; sugg.hidden = true; fromPaste({ party: '', lines: [{ item: it.id, qty: q }], pay: payNow }); toast(`✓ ${it.name} × ${fmt(q)}`); return txt; };
+  const addSmart = it => { const q = smartRes ? smartRes.qty : 1; const txt = scanIn.value; scanIn.value = ''; sugg.hidden = true; fromPaste({ party: '', lines: [{ item: it.id, qty: q }], pay: payNow }); toast(`✓ ${it.name} × ${fmt(q)}`); kbBack(); return txt; };
   const teach = () => { const r = smartRes || smart(scanIn.value); const raw = scanIn.value.trim(); if (!r) return; sugg.hidden = true; Voice.askItem(r.ln, raw.replace(/\s*عدد.*$/, '')).then(it => { if (it) { smartRes = r; addSmart(it); } }); };
-  const pick = (it, vn) => { scanIn.value = ''; sugg.hidden = true; addItem(it, vn); scanIn.focus(); };
+  // بعد بحث بالأرقام الموبايل بيضل على كيبورد الأرقام والرموز — منرجّعه لحروف اللغة أول ما تخلّص (تضيف المادة)
+  // (تبديل inputmode والخانة مفتوحة بيخلّي الكيبورد يعيد اختيار تخطيطه: أرقام لحظة ثم العادي ← حروف)
+  let kbNum = false;
+  scanIn.addEventListener('input', e => { if (!scanIn.value) kbNum = false; else if (e.data && /\S/.test(e.data)) kbNum = /[\d٠-٩۰-۹]/.test(e.data); }); // الفراغ ما بيغيّر شي (موجود بالتخطيطين)
+  const kbBack = () => {
+    if (!kbNum) return; kbNum = false;
+    if (document.activeElement !== scanIn) return;
+    scanIn.setAttribute('inputmode', 'numeric');
+    setTimeout(() => scanIn.removeAttribute('inputmode'), 80);
+  };
+  const pick = (it, vn) => { scanIn.value = ''; sugg.hidden = true; addItem(it, vn); scanIn.focus(); kbBack(); };
   // الكبس على اقتراح ما بيشيل التركيز عن البحث — هيك الكيبورد بيضل مفتوح للمادة الجاية
   sugg.addEventListener('mousedown', e => e.preventDefault());
   // أزرار ＋ − ✕ ما بتشيل التركيز (الكيبورد بيضل متل ما هو)
@@ -639,9 +677,8 @@ V.invoice = (id, q, view) => {
   scanIn.addEventListener('input', showSugg);
   // قائمة الاقتراحات ما لازم تنزل تحت الكيبورد: منطلّع البحث لفوق ومنحدد طول القائمة حسب المساحة الظاهرة
   function fitSugg() {
-    if (!view.contains(sugg) || sugg.hidden) return;
-    const vv = window.visualViewport, bottom = vv ? vv.height + vv.offsetTop : window.innerHeight;
-    sugg.style.maxHeight = Math.max(140, bottom - sugg.getBoundingClientRect().top - 8) + 'px';
+    if (!view.contains(sugg)) return;
+    fitDrop(sugg, 140, true);
   }
   const toTop = () => {
     if (!view.contains(scanIn)) return;
@@ -679,13 +716,13 @@ V.invoice = (id, q, view) => {
     e.preventDefault();
     const c = scanIn.value.trim(); if (!c) return;
     const qm = window.Voice && normAr(Voice.spokenNums(c)).match(/^(?:عدد|العدد|كميه)\s*(\d+(?:\.\d+)?)$/);
-    if (qm) { const it = InvHook.setQty(+qm[1]); scanIn.value = ''; sugg.hidden = true; return it ? toast(it.base ? `⚠️ ${it.name}: ${fmt(it.base)} + ${fmt(+qm[1])} = ${fmt(it.total)}` : `✓ ${it.name} × ${fmt(+qm[1])}`) : toast('لا توجد مواد في الفاتورة', 1); }
+    if (qm) { const it = InvHook.setQty(+qm[1]); scanIn.value = ''; sugg.hidden = true; kbBack(); return it ? toast(it.base ? `⚠️ ${it.name}: ${fmt(it.base)} + ${fmt(+qm[1])} = ${fmt(it.total)}` : `✓ ${it.name} × ${fmt(+qm[1])}`) : toast('لا توجد مواد في الفاتورة', 1); }
     // «اسم المادة كامل + رقم» (حتى لو بالاسم أرقام متل بسكوت 1000 دبل 3) — الرقم الأخير هو العدد
     const nm = c.match(/^(.+?)\s+(?:عدد\s*)?(\d+(?:\.\d+)?)$/);
     const byName = nm && db.items.find(x => normAr(x.name) === normAr(nm[1]));
     if (byName && !findByCode(c) && !db.items.some(x => normAr(x.name) === normAr(c))) {
       fromPaste({ party: '', lines: [{ item: byName.id, qty: +nm[2] }], pay: payNow });
-      scanIn.value = ''; sugg.hidden = true; scanIn.focus(); return;
+      scanIn.value = ''; sugg.hidden = true; scanIn.focus(); kbBack(); return;
     }
     const exact = findByCode(c);
     if (exact) pick(exact, codeVariant(exact, c));
@@ -716,7 +753,7 @@ V.invoice = (id, q, view) => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const r = new SR(); r.lang = 'ar-SY'; r.interimResults = false; r.maxAlternatives = 1;
     toast('🎤 احكِ اسم المادة…');
-    r.onresult = ev => { scanIn.value = ev.results[0][0].transcript; showSugg(); scanIn.focus(); };
+    r.onresult = ev => { scanIn.value = ev.results[0][0].transcript; kbNum = false; showSugg(); scanIn.focus(); };
     r.onerror = () => toast('تعذّر التعرف على الصوت', 1);
     r.start();
   };

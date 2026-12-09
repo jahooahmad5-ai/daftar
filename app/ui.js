@@ -33,7 +33,46 @@ function modal(title, body, { onSave, saveText = 'حفظ', closeText = 'إغلا
   };
   $$('[data-close]', d).forEach(b => (b.onclick = () => d.close()));
   d.showModal();
+  fitDlg();
   return f;
+}
+/* ---- النوافذ والكيبورد ----
+   الموبايل: الكيبورد بيصغّر المساحة الظاهرة (visualViewport) بس الصفحة بتضل بطولها، فالنافذة المتوسّطة بنص الصفحة كان
+   ينزل جزء منها تحت الكيبورد وبيضيع آخر القائمة. هون منحسب المساحة الظاهرة فوق الكيبورد (--kb-t/--kb-h) ومنحط
+   data-kb ← الـCSS بيطلّع النافذة لأول المساحة وبيحدّد طولها فيها، والقائمة بتتمرّر جوّاها (ما بيضل ولا خيار تحت الكيبورد) */
+function fitDlg() {
+  const d = document.getElementById('dlg'); if (!d) return;
+  const vv = window.visualViewport, h = vv ? vv.height : innerHeight, t = vv ? vv.offsetTop : 0;
+  if (!d.open || innerHeight - h < 100) { // مفتوحة بلا كيبورد: بتضل متوسّطة متل العادة
+    if (d.hasAttribute('data-kb')) { d.removeAttribute('data-kb'); d.style.removeProperty('--kb-t'); d.style.removeProperty('--kb-h'); }
+    return;
+  }
+  d.style.setProperty('--kb-t', Math.round(t) + 'px'); d.style.setProperty('--kb-h', Math.round(h) + 'px');
+  d.setAttribute('data-kb', '');
+  // الخانة يلي عم تكتب فيها لازم تضل ظاهرة بعد ما تصغّرت النافذة
+  const a = document.activeElement;
+  if (a && d.contains(a) && a.matches('input,textarea,select')) a.scrollIntoView({ block: 'nearest' });
+}
+if (window.visualViewport) { visualViewport.addEventListener('resize', fitDlg); visualViewport.addEventListener('scroll', fitDlg); }
+addEventListener('resize', fitDlg);
+// قائمة منسدلة تحت خانة بحث (مطلقة): ما بتنزل تحت الكيبورد ← طولها بيتحدّد بالمساحة الظاهرة فوقه
+// (القياس بوحدات الشاشة والـmax-height بوحدات العنصر، فمنقسم على تكبير الخط A+ إذا كان شغّال).
+// always=false: بنضيّق حدّ الـCSS بس إذا المساحة أقل منه (ما منكبّر القائمة)؛ always=true: الطول = المساحة المتاحة دايماً (اقتراحات المواد)
+function fitDrop(list, min = 120, always = false) {
+  if (!list || list.hidden || !list.isConnected) return;
+  if (!always) list.style.maxHeight = '';
+  const vv = window.visualViewport, bottom = vv ? vv.height + vv.offsetTop : innerHeight;
+  const r = list.getBoundingClientRect(), z = list.offsetHeight ? r.height / list.offsetHeight : 1;
+  const room = Math.max(min, (bottom - r.top - 8) / (z > 0.5 && z < 3 ? z : 1));
+  if (always || !(parseFloat(getComputedStyle(list).maxHeight) <= room)) list.style.maxHeight = room + 'px';
+}
+// الخانة واطية والكيبورد مفتوح (ما بيضل مكان للقائمة تحتها): منطلّع الصفحة لفوق لتتّسع لـ3-4 خيارات على الأقل
+function dropRoom(inp, need = 200) {
+  const vv = window.visualViewport; if (!vv || innerHeight - vv.height < 100) return;
+  const tb = document.querySelector('.top'), top = Math.max(tb && getComputedStyle(tb).display !== 'none' ? tb.offsetHeight + 6 : 0, vv.offsetTop + 6);
+  const r = inp.getBoundingClientRect(), room = vv.offsetTop + vv.height - r.bottom - 12;
+  const dy = Math.min(need - room, r.top - top); // ما منطلّع الخانة تحت الشريط العلوي
+  if (dy > 4) window.scrollBy(0, dy);
 }
 function onAct(view, map) {
   view.onclick = e => {
@@ -213,7 +252,7 @@ function collPick(r, c, done) {
   } });
   const cnt = () => { $('#cpN', f).textContent = `✔️ المحدد: ${$$('.cp-list input:checked', f).length} زبون`; };
   f.addEventListener('change', cnt); cnt();
-  $('#cpQ', f).oninput = e => { const q = normAr(e.target.value); $$('.cp-row', f).forEach(x => (x.style.display = x.dataset.name.includes(q) ? '' : 'none')); };
+  $('#cpQ', f).oninput = e => { const q = normAr(e.target.value); $$('.cp-row', f).forEach(x => (x.style.display = x.dataset.name.includes(q) ? '' : 'none')); $('.cp-list', f).scrollTop = 0; };
 }
 
 let keepScrollY = null;
@@ -406,8 +445,13 @@ function enhancePartySelect(sel) {
     const exact = res.some(o => normAr(acc(o.value)?.name || '') === qn);
     list.innerHTML = res.map((o, i) => `<button type="button" data-i="${i}">${esc(o.text)}${acc(o.value)?.phone ? ` <small>${esc(acc(o.value).phone)}</small>` : ''}</button>`).join('')
       + (exact || isSeller() ? '' : `<button type="button" class="sx-add" data-add="1">➕ إضافة «${esc(inp.value.trim())}» ك${kindOf() === 'suppliers' ? 'مورد' : 'زبون'} جديد</button>`);
-    list.hidden = false;
+    list.hidden = false; list.scrollTop = 0; dropRoom(inp); fitDrop(list);
   };
+  // الكيبورد طلع/نزل والقائمة ظاهرة: منعيد ضبط طولها (وبنبطّل المراقبة إذا الخانة انشالت من الصفحة)
+  if (window.visualViewport) {
+    const onVV = () => { if (!box.isConnected) return visualViewport.removeEventListener('resize', onVV); fitDrop(list); };
+    visualViewport.addEventListener('resize', onVV);
+  }
   inp.addEventListener('input', show);
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (res[0]) choose(res[0]); else if (inp.value.trim()) addNew(); } });
   inp.addEventListener('blur', () => setTimeout(() => (list.hidden = true), 150));

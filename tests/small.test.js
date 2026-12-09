@@ -144,6 +144,39 @@ module.exports = [
     },
   },
   {
+    name: 'الآلة الحاسبة: زرها الصغير بنص حجمه القديم (28px بدل 54px) بأيقونة التطبيق، ومساحة الكبس أكبر منه شوي، وبينسحب، ونافذتها بتفتح جنبه ضمن الشاشة وبتحسب',
+    fn: async base => {
+      const p = await page(base, { cloud: OWNER });
+      await p.go('#/invoice/new?type=purchase');
+      const f = await p.evaluate(() => {
+        const r = document.getElementById('calcFab').getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, d = r.width / 2;
+        const on = (dx, dy) => { const e = document.elementFromPoint(cx + dx, cy + dy); return !!e && !!e.closest('#calcFab'); };
+        return { w: r.width, h: r.height, near: [on(0, 0), on(d + 6, 0), on(-d - 6, 0), on(0, d + 6), on(0, -d - 6)], far: on(d + 16, 0) };
+      });
+      assert.ok(f.w >= 24 && f.w <= 32 && f.h === f.w, 'الزر بنص حجمه القديم (54px): ' + f.w);
+      assert.ok(await p.evaluate(() => !!document.querySelector('#calcFab svg use[href="#i-calc"]') && !document.getElementById('calcFab').textContent.trim()), 'أيقونة الحاسبة من أيقونات التطبيق (مش إيموجي الأباكوس)');
+      assert.deepStrictEqual(f.near, [true, true, true, true, true], 'مساحة الكبس أوسع من الزر شوي');
+      assert.strictEqual(f.far, false, 'بس مو كتير: ما بتسرق الكبس من شي جنبه');
+      // الكبس بيفتح النافذة: جوّا الشاشة وما بتغطّي الزر
+      await p.click('#calcFab');
+      const g = await p.evaluate(() => { const b = document.getElementById('calcBox').getBoundingClientRect(), z = document.getElementById('calcFab').getBoundingClientRect(); return { b, z, vw: innerWidth, vh: innerHeight, hidden: document.getElementById('calcBox').hidden }; });
+      assert.strictEqual(g.hidden, false);
+      assert.ok(g.b.left >= 0 && g.b.top >= 0 && g.b.right <= g.vw && g.b.bottom <= g.vh, 'النافذة جوّا الشاشة');
+      assert.ok(g.b.bottom <= g.z.top + 1 || g.b.top >= g.z.bottom - 1, 'النافذة ما بتغطّي الزر');
+      for (const k of ['2', '5', '×', '4']) await p.click(`#calcBox [data-k="${k}"]`);
+      assert.strictEqual(await p.evaluate(() => document.getElementById('calcOut').textContent), '100');
+      await p.click('#calcBox [data-k="close"]');
+      // السحب: بيتحرّك الزر ومكانه بينحفظ
+      const z0 = await p.evaluate(() => { const r = document.getElementById('calcFab').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, l: r.left, t: r.top }; });
+      await p.mouse.move(z0.x, z0.y); await p.mouse.down(); await p.mouse.move(z0.x + 90, z0.y - 70, { steps: 6 }); await p.mouse.up();
+      const z1 = await p.evaluate(() => { const r = document.getElementById('calcFab').getBoundingClientRect(); return { l: r.left, t: r.top, saved: localStorage.getItem('daftar_calc_pos') }; });
+      assert.ok(Math.abs(z1.l - (z0.l + 90)) < 3 && Math.abs(z1.t - (z0.t - 70)) < 3, 'الزر تحرّك مع الإصبع: ' + JSON.stringify([z0, z1]));
+      assert.ok(z1.saved && JSON.parse(z1.saved).x > 0, 'مكانه بينحفظ');
+      assert.strictEqual(await p.evaluate(() => document.getElementById('calcBox').hidden), true, 'السحب ما بيفتح النافذة');
+      assert.deepStrictEqual(p.errors, []);
+    },
+  },
+  {
     name: 'رقم الإصدار يلي بيطلع بالبرنامج = رقم النسخة بـ index.html (لما يتحدث البرنامج بيبيّن الرقم الجديد)',
     fn: async () => {
       const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');

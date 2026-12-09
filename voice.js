@@ -142,6 +142,7 @@ const Voice = (() => {
         const q = N(Q.value);
         const rows = list.filter(x => !q || N(label(x)).includes(q)).slice(0, 60);
         L.innerHTML = rows.map(x => `<button type="button" class="pk-row" data-id="${x.id}">${esc(label(x))}</button>`).join('') || '<p class="muted">لا توجد نتائج</p>';
+        L.scrollTop = 0;
       };
       L.onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; chosen = list.find(x => x.id === b.dataset.id); d.close(); };
       Q.oninput = draw; draw();

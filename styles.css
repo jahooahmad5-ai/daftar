@@ -272,6 +272,14 @@ dialog[open]{animation:dlgIn .18s ease-out}
 .dlg-form .x:hover{background:var(--gray-200)}
 .dlg-body{padding:18px 20px;max-height:70vh;overflow:auto}
 .dlg-form footer{display:flex;flex-wrap:wrap;gap:8px;padding:14px 20px;border-top:1px solid var(--line);background:var(--gray-50);border-radius:0 0 var(--r-lg) var(--r-lg)}
+/* الكيبورد مفتوح (ui.js: fitDlg): النافذة بتنطلع لأول المساحة الظاهرة فوقه وبتتحدّد فيها، والقائمة جوّاها بتتمرّر ← ما بيضل ولا خيار تحت الكيبورد.
+   القسمة على --fz لأن تكبير الخط (zoom) بيضرب قياسات النافذة نفسها */
+#dlg[data-kb][open]{display:flex;flex-direction:column;top:calc((var(--kb-t,0px) + 8px + env(safe-area-inset-top,0px))/var(--fz,1));bottom:auto;margin-block:0;max-height:calc((var(--kb-h,100vh) - 16px - env(safe-area-inset-top,0px))/var(--fz,1))}
+#dlg[data-kb] .dlg-form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+#dlg[data-kb] .dlg-form header,#dlg[data-kb] .dlg-form footer{flex:none;padding:8px 14px}
+#dlg[data-kb] .dlg-body{flex:1 1 auto;min-height:0;max-height:none;padding:10px 14px}
+#dlg[data-kb] .dlg-body:has(>.pp-list,>.pk-list,>.cp-list){display:flex;flex-direction:column}
+#dlg[data-kb] .pp-list,#dlg[data-kb] .pk-list,#dlg[data-kb] .cp-list{flex:1 1 auto;min-height:0;max-height:none}
 
 /* toast */
 #toast{position:fixed;bottom:100px;left:50%;transform:translate(-50%,30px);background:var(--navy-900);color:#fff;padding:11px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:.25s;z-index:100;max-width:90vw;box-shadow:0 12px 30px rgba(8,25,47,.3);font-weight:500}
@@ -347,6 +355,9 @@ dialog[open]{animation:dlgIn .18s ease-out}
 .sg b{display:block;font-size:16.5px;font-weight:600}
 .sg-meta{display:flex;justify-content:space-between;color:var(--navy-600);font-weight:600;font-variant-numeric:tabular-nums;margin-top:4px}
 .sg small{display:block;margin-top:2px}
+.sg.hist{background:var(--green-50);border-color:var(--green-200)}
+.sg.hist:hover,.sg.hist:active{background:var(--green-100);border-color:var(--green-500)}
+.sg .sg-hist{color:var(--green-700);font-weight:600}
 .ln-list{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
 .ln-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:var(--sh)}
 .ln-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
@@ -514,20 +525,35 @@ body.locked .app{grid-template-columns:1fr}
 body.locked .top #topTitle{display:block;flex:1}
 body.locked .top-sec{display:none}
 /* آلة حاسبة عائمة */
-#calcFab{position:fixed;z-index:95;width:54px;height:54px;border-radius:50%;border:0;background:var(--navy-800);color:#fff;font-size:26px;box-shadow:0 8px 20px rgba(8,25,47,.32);touch-action:none;cursor:grab;opacity:.94}
-#calc.on #calcFab{opacity:1;outline:3px solid var(--amber-500)}
-#calcBox{position:fixed;z-index:96;background:#fff;color:var(--ink);border-radius:18px;box-shadow:var(--sh-3);padding:12px;direction:ltr;border:1px solid var(--line)}
-.calc-head{display:flex;justify-content:space-between;align-items:center;direction:rtl;font-weight:700;margin-bottom:6px}
-.calc-head button{border:0;background:var(--gray-100);border-radius:8px;width:32px;height:32px;font-size:15px;cursor:pointer}
-.calc-exp{min-height:20px;text-align:right;color:var(--muted);font-size:15px;word-break:break-all}
-.calc-out{text-align:right;font-size:30px;font-weight:700;margin-bottom:8px;word-break:break-all;font-variant-numeric:tabular-nums}
-.calc-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.calc-keys button{border:0;border-radius:12px;background:var(--gray-100);font-size:21px;padding:12px 0;color:var(--ink);cursor:pointer;font-family:var(--font)}
-.calc-keys button:active{transform:scale(.96)}
-.calc-keys .op{background:var(--navy-100);color:var(--navy-800);font-weight:700}
-.calc-keys .fn{background:var(--red-soft);color:var(--red)}
-.calc-keys .eq{background:var(--green-500);color:#fff}
-.calc-put{width:100%;margin-top:8px;border:0;border-radius:12px;background:var(--navy-800);color:#fff;font-weight:700;padding:12px 0;font-size:16px;direction:rtl;cursor:pointer;font-family:var(--font)}
+#calcFab{position:fixed;z-index:95;width:28px;height:28px;padding:0;display:grid;place-items:center;line-height:1;border-radius:50%;border:0;background:linear-gradient(145deg,var(--navy-600),var(--navy-900));color:#fff;box-shadow:0 4px 10px rgba(8,25,47,.3),inset 0 1px 0 rgba(255,255,255,.2);touch-action:none;cursor:grab;opacity:.94}
+#calcFab .ic{display:block;width:15px;height:15px;stroke-width:2}
+/* الزر صغير (28px) بس مساحة الكبس عليه أكبر منه (46px) حتى يضل سهل بالإصبع */
+#calcFab::after{content:'';position:absolute;inset:-9px;border-radius:50%}
+#calc.on #calcFab{opacity:1;box-shadow:0 0 0 3px rgba(245,165,36,.5),0 4px 10px rgba(8,25,47,.3)}
+/* الآلة الحاسبة: لوحة كحلية زجاجية، شاشة نتيجة كبيرة، ومفاتيح مدوّرة بألوان هادية (الأرقام رمادية شفافة، العمليات كهرمانية، «=» أخضر) */
+#calcBox{position:fixed;z-index:96;padding:14px;direction:ltr;color:#fff;border-radius:24px;background:linear-gradient(165deg,rgba(26,61,109,.97),rgba(8,25,47,.98));border:1px solid rgba(255,255,255,.1);box-shadow:0 22px 50px -10px rgba(8,25,47,.6),inset 0 1px 0 rgba(255,255,255,.07);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);animation:calcIn .16s ease-out}
+@keyframes calcIn{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:none}}
+.calc-head{display:flex;justify-content:space-between;align-items:center;direction:rtl;margin-bottom:10px;font-weight:600;font-size:13px;color:rgba(255,255,255,.72)}
+.calc-head span{display:inline-flex;align-items:center;gap:6px}
+.calc-head span .ic{width:16px;height:16px;color:var(--amber-500)}
+.calc-head button{border:0;background:rgba(255,255,255,.1);color:#fff;border-radius:50%;width:28px;height:28px;font-size:13px;cursor:pointer;transition:background .12s}
+.calc-head button:hover{background:rgba(255,255,255,.2)}
+.calc-exp{min-height:22px;padding:8px 14px 0;text-align:right;color:rgba(255,255,255,.55);font-size:15px;word-break:break-all;background:rgba(0,0,0,.25);border-radius:16px 16px 0 0}
+.calc-out{padding:0 14px 10px;margin-bottom:12px;text-align:right;font-size:36px;font-weight:600;line-height:1.15;word-break:break-all;font-variant-numeric:tabular-nums;background:rgba(0,0,0,.25);border-radius:0 0 16px 16px}
+.calc-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.calc-keys button{border:0;border-radius:16px;background:rgba(255,255,255,.09);color:#fff;font:500 22px/1 var(--font);height:52px;padding:0;cursor:pointer;transition:background .12s,transform .08s;-webkit-tap-highlight-color:transparent}
+.calc-keys button:hover{background:rgba(255,255,255,.15)}
+.calc-keys button:active{transform:scale(.94);background:rgba(255,255,255,.22)}
+.calc-keys button:focus-visible{outline:2px solid var(--amber-500);outline-offset:2px}
+.calc-keys [data-k="%"]{background:rgba(255,255,255,.17)}
+.calc-keys .fn{background:rgba(255,255,255,.17);color:#ffb4ae}
+.calc-keys .op{background:rgba(245,165,36,.16);color:var(--amber-500);font-weight:600}
+.calc-keys .op:hover{background:rgba(245,165,36,.26)}
+.calc-keys .eq{background:linear-gradient(145deg,#1fc58a,var(--green-600));color:#fff;box-shadow:0 6px 14px -4px rgba(18,163,112,.6)}
+.calc-keys .eq:hover{filter:brightness(1.08)}
+.calc-put{width:100%;margin-top:10px;border:0;border-radius:16px;background:linear-gradient(145deg,#1fc58a,var(--green-600));color:#fff;font:600 15px/1 var(--font);padding:14px 0;direction:rtl;cursor:pointer;box-shadow:0 6px 14px -4px rgba(18,163,112,.55)}
+.calc-put:active{transform:scale(.98)}
+@media (prefers-reduced-motion:reduce){#calcBox{animation:none}.calc-keys button{transition:none}}
 body.locked #calc{display:none}
 @media print{#calc{display:none!important}}
 .amt-old{margin-top:5px;font-size:14px;font-weight:700;color:#9a6700}
@@ -692,6 +718,7 @@ body.fz .ln-head{row-gap:4px}
 .vp-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vp-ic{flex:none;width:48px;border:1.5px solid var(--line);border-radius:14px;background:var(--gray-50);font-size:22px;color:var(--muted);cursor:pointer}
 .vp-ic.calc{height:auto;font-size:20px}
+.vp-ic.calc .ic{width:22px;height:22px}
 .vp-amt{display:flex;gap:8px}
 .vp-amt input{flex:1;min-width:0;border:2px solid var(--vc);border-radius:14px;padding:10px 12px;font-size:30px;font-weight:700;text-align:center;color:var(--vc);direction:ltr;font-variant-numeric:tabular-nums;background:var(--vs)}
 .vp-amt select{flex:none;width:76px;border:1.5px solid var(--line);border-radius:14px;background:var(--gray-50);font:inherit;font-weight:700;text-align:center}
