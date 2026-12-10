@@ -1,0 +1,33 @@
+name: نسخة احتياطية يومية
+
+# كل يوم: نسخة كاملة لكل الشركات (الديون والفواتير وكل شي) من Supabase، مشفّرة بكلمة سر،
+# بتنحفظ 90 يوم بـ Actions ← «نسخة احتياطية يومية» ← آخر تشغيل ← Artifacts.
+# بتحتاج سرّين بـ Settings ← Secrets and variables ← Actions:
+#   SUPABASE_SERVICE_KEY  (من Supabase ← Project Settings ← API Keys ← secret / service_role)
+#   BACKUP_PASSWORD       (كلمة سر إنت بتختارها — بدونها ما بتنفتح النسخة، فاحفظها بمكان أمين)
+on:
+  schedule:
+    - cron: '41 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: نسخ كل الشركات
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: تنزيل وتشفير
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+        run: bash tools/cloud-backup.sh backup-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daftar-backup-${{ github.run_id }}
+          path: backup-out/*.enc
+          retention-days: 90
+          compression-level: 0
