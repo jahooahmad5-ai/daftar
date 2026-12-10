@@ -349,7 +349,7 @@ function navSection(key, id, q) {
   return SEC_OF[key] || '';
 }
 const BN_OFF = ['invoice', 'voucher', 'pos', 'lock', 'sellersetup'];
-let topDate = '';
+let topDate = '', topDay = '';
 function shellState(key, sec, nav) {
   const b = document.body; b.dataset.route = key;
   b.classList.toggle('bn', !BN_OFF.includes(key));
@@ -362,7 +362,7 @@ function shellState(key, sec, nav) {
   const ts = document.getElementById('topSec'); if (!ts) return;
   const main = sec && $(`#nav .nav-sec[data-sec="${sec}"] > a span`), home = $('#nav a[data-r=home] span');
   const label = (key === 'home' ? home && home.textContent : main ? main.textContent : '') || APP_NAME;
-  if (!topDate) { try { topDate = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()); } catch (e) { topDate = today(); } }
+  if (!topDate || topDay !== today()) { topDay = today(); try { topDate = new Intl.DateTimeFormat('ar-SY-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()); } catch (e) { topDate = today(); } }
   ts.innerHTML = `${esc(label)}<small>${esc(topDate)}</small>`;
 }
 // فتح/سكّر أقسام القائمة، «القائمة» من الشريط السفلي، واختصار F2 (فاتورة مبيع جديدة)

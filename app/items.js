@@ -96,6 +96,7 @@ const ItemImg = (() => {
   return {
     load, shrink,
     loaded: () => done,
+    clear: () => { map.clear(); },
     get: id => map.get(id) || '',
     set: (id, url) => {
       if (url) { map.set(id, url); return window.Store ? Store.put('img:' + id, url).catch(() => toast('تعذّر حفظ الصورة على هذا الجهاز', 1)) : Promise.resolve(); }
@@ -240,8 +241,9 @@ function itemForm(it, defGroup, after) {
       if (it && num(it.sellPrice) !== o.sellPrice) o.sellAt = Date.now(); // وقت تعديل سعر المبيع (لتنبيه «السعر ما تعدّل» عند الزباين)
       const nid = it ? it.id : uid();
       if (it) Object.assign(it, o); else db.items.push({ id: nid, ...o });
-      if (imgNew !== undefined) ItemImg.set(nid, imgNew);
-      save(); toast('تم الحفظ');
+      save();
+      // الصورة بس إذا الحفظ صار فعلاً (مش اشتراك منتهي أو تبويب تاني شغّال)
+      if (imgNew !== undefined && db.items.some(x => x.id === nid) && !(typeof readOnly === 'function' && readOnly()) && !window.__tabInactive) ItemImg.set(nid, imgNew); toast('تم الحفظ');
       if (after) after(it); else route();
     },
   });
