@@ -174,7 +174,7 @@ function dashData() {
   const n = { today: 0, cashT: 0, creditT: 0, month: 0, buyN: 0 };
   let cash = 0, credit = 0, cashN = 0, creditN = 0, buy = 0;
   for (const i of db.invoices) {
-    if (i.date < mo) continue;
+    if (i.date < mo || i.date > t) continue; // فاتورة بتاريخ لاحق ما بتنحسب بهالشهر
     if (i.type === 'sale') {
       if (i.date === t) { n.today++; if (i.pay === 'cash') n.cashT++; else n.creditT++; }
       n.month++;
@@ -189,7 +189,7 @@ function dashData() {
   let inQ = 0, inV = 0, outQ = 0, outV = 0;
   const top = {};
   for (const m of E.moves) {
-    if (m.date < mo) continue;
+    if (m.date < mo || m.date > t) continue;
     if (m.kind === 'purchase') { inQ += m.in; inV += m.val; }
     else if (m.kind === 'saleReturn') { inQ += m.in; inV += m.cost; }
     else if (m.kind === 'sale' || m.kind === 'purchaseReturn' || m.kind === 'loss') { outQ += m.out; outV += m.cost; }
@@ -208,7 +208,7 @@ function dashData() {
   for (const d in days) { const k = d.slice(0, 7), v = days[d], m = mon[k] || (mon[k] = { s: 0, c: 0, o: 0, x: 0 }); m.s += v.s; m.c += v.c; m.o += v.o; m.x += v.x; }
   const m12 = Array.from({ length: 12 }, (_, i) => { const k = monthStart(t, 11 - i).slice(0, 7); return { k, ...pt(mon[k] || zero) }; });
   return (E.dash = {
-    t, mo, pm, pmTo, today: sum(t, t), yest: sum(yest, yest), month: sum(mo), prev: sum(pm, pmTo), year: sum(y),
+    t, mo, pm, pmTo, today: sum(t, t), yest: sum(yest, yest), month: sum(mo, t), prev: sum(pm, pmTo), year: sum(y, t),
     n, cash: r2(cash), credit: r2(credit), cashN, creditN, buy: r2(buy), cashIn: r2(cashIn), cashOut: r2(cashOut),
     inQ: r2(inQ), inV: r2(inV), outQ: r2(outQ), outV: r2(outV), tops, d30, m12,
   });
@@ -298,6 +298,7 @@ function dashChart(view, D) {
   const RK = 'daftar_dash_range';
   let range = ['7', '30', '12'].includes(localStorage.getItem(RK)) ? localStorage.getItem(RK) : '30';
   const paint = () => {
+    if (!box.isConnected) return; // طلعنا من الرئيسية قبل ما يجي دور الرسم
     const pts = chartPoints(D, range), C = esc(cur());
     const tot = pts.reduce((a, p) => ({ s: a.s + p.s, g: a.g + p.g, n: a.n + p.n }), { s: 0, g: 0, n: 0 });
     const mg = tot.s > 0 ? Math.round((tot.g / tot.s) * 100) : 0;

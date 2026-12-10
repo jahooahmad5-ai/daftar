@@ -33,12 +33,13 @@ async function wipeLocalData(keepPos) {
   db = seed(); _eng = null; _acc = null;
   try {
     const j = JSON.stringify(db);
-    if (window.Store) { Store.write(j); await Store.flush(); for (const k of await Store.keys('bak:')) await Store.del(k); }
+    if (window.Store) { Store.write(j); await Store.flush(); for (const k of [...await Store.keys('bak:'), ...await Store.keys('img:')]) await Store.del(k); }
     else localStorage.setItem(KEY, j);
   } catch (e) { /* */ }
   try {
     Object.keys(localStorage).filter(k => /^daftar_draft|^daftar_last_backup$|^daftar_pos_reps$/.test(k) || (!keepPos && /^daftar_(pos_device|rep_name)$/.test(k))).forEach(k => localStorage.removeItem(k));
   } catch (e) { /* */ }
+  if (typeof ItemImg !== 'undefined') ItemImg.clear();
   const co = document.getElementById('coName'); if (co) co.textContent = db.settings.company;
 }
 

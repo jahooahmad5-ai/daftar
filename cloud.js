@@ -538,7 +538,7 @@ const Cloud = (() => {
         // الشركة لسا محفوظة عالموبايل: منتأكد مين صاحبها (إذا المدير دخل بموبايل كان عليه نقطة بيع ← بيرجع دفتر كامل)
         if (st.company) {
           const l = await http('/rest/v1/companies?select=id,name,owner&id=eq.' + encodeURIComponent(st.company));
-          if (!l || !l.length) Object.assign(st, { company: null, companyName: null, paidUntil: null, admin: false, owner: false, lastPull: null, coll: null, collSig: '' });
+          if (!l || !l.length) Object.assign(st, { company: null, companyName: null, paidUntil: null, admin: false, owner: false, lastPull: null, coll: null, collSig: '', dirty: {} });
           else st.owner = l[0].owner === st.session.uid;
           saveSt();
           if (st.owner) { ownerHere(); return; }
@@ -861,6 +861,8 @@ const Cloud = (() => {
   // خروج آمن: إذا في تعديلات ما ارتفعت منجرّب نرفعها؛ إذا ما ارتفعت ما منطلع (وما منمسح شي)
   async function safeLogout() {
     if (pending()) {
+      // مزامنة أوتوماتيكية شغّالة هلق: منستنّاها تخلص (لحد 20 ثانية) قبل ما نقرّر
+      for (let i = 0; busy && i < 80; i++) await new Promise(r => setTimeout(r, 250));
       if (navigator.onLine) await sync(true);
       if (pending()) {
         const head = `⚠️ لم يتم تسجيل الخروج: يوجد ${pending()} تغيير لم يُرفع إلى السحابة بعد، وهو محفوظ على هذا الجهاز.\n`;
